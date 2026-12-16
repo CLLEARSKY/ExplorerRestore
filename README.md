@@ -1,5 +1,24 @@
-# ExplorerRestore
+﻿# ExplorerRestore
 
-Background utility for Windows that remembers open File Explorer windows and tabs and restores them after a crash or restart.
+ExplorerRestore is a WinUI 3 tray app that saves and restores File Explorer windows and their folder tabs.
 
-WinUI 3 tray app.
+## Features
+
+- Save and restore Explorer windows and tab groups.
+- Keep a history of saved sessions.
+- Optionally restore window placement and tab order.
+- Configure automatic saving, startup restore, excluded folders, and notifications.
+- Use tray controls and keyboard shortcuts; select the interface language in settings.
+
+## Build
+
+Requirements: Windows and the .NET 10 SDK.
+
+From the repository root, run:
+
+```powershell
+dotnet restore ExplorerRestore.slnx
+dotnet build ExplorerRestore.slnx -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:PublishTrimmed=false
+```
+
+The application project is `ExplorerRestore/ExplorerRestore.csproj`.
