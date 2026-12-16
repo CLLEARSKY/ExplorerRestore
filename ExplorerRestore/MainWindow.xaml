@@ -3,7 +3,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="ExplorerRestore">
-    <Grid>
-        <TextBlock Text="ExplorerRestore" HorizontalAlignment="Center" VerticalAlignment="Center" />
-    </Grid>
+    <StackPanel Padding="24" Spacing="12">
+        <TextBlock Text="Explorer window recovery" Style="{StaticResource TitleTextBlockStyle}" />
+        <TextBlock x:Name="StatusText" Text="Ready to save or restore Explorer windows." TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save current state" Click="SaveState_Click" />
+            <Button Content="Restore saved state" Click="RestoreState_Click" />
+        </StackPanel>
+    </StackPanel>
 </Window>
