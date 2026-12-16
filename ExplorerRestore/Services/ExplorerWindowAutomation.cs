@@ -1,0 +1,294 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace ExplorerRestore.Services;
+
+internal readonly record struct ExplorerShellWindow(IntPtr Hwnd, string Path, string Title);
+
+internal readonly record struct ExplorerWindowPlacement(
+    int Left,
+    int Top,
+    int Width,
+    int Height,
+    bool IsMaximized);
+
+internal static class ExplorerWindowAutomation
+{
+    private const int RestoreWindow = 9;
+    private const int MaximizeWindow = 3;
+    private const uint InputKeyboard = 1;
+    private const uint KeyboardEventKeyUp = 0x0002;
+    private const uint KeyboardEventUnicode = 0x0004;
+    private const uint SetWindowNoZOrder = 0x0004;
+    private const uint SetWindowNoActivate = 0x0010;
+
+    public static List<ExplorerShellWindow> GetOpenWindows()
+    {
+        var shellWindowsType = Type.GetTypeFromProgID("Shell.Application")
+            ?? throw new InvalidOperationException("Windows Shell automation is unavailable.");
+        dynamic shell = Activator.CreateInstance(shellWindowsType)
+            ?? throw new InvalidOperationException("Could not create the Windows Shell automation object.");
+        dynamic windows = shell.Windows();
+        var result = new List<ExplorerShellWindow>();
+
+        foreach (dynamic window in windows)
+        {
+            try
+            {
+                string fullName = window.FullName ?? "";
+                if (!fullName.Contains("explorer.exe", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                dynamic document = window.Document;
+                if (document == null) continue;
+
+                string path = document.Folder?.Self?.Path ?? "";
+                long rawHwnd = window.HWND;
+                if (string.IsNullOrWhiteSpace(path) || rawHwnd == 0) continue;
+
+                string title = window.LocationName ?? Path.GetFileName(path);
+                result.Add(new ExplorerShellWindow(new IntPtr(rawHwnd), path, title));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ExplorerMonitor] Could not inspect an Explorer tab: {ex.Message}");
+            }
+        }
+
+        return result;
+    }
+
+    public static bool TryGetPlacement(IntPtr hwnd, out ExplorerWindowPlacement placement)
+    {
+        if (!GetWindowRect(hwnd, out var rect))
+        {
+            placement = default;
+            return false;
+        }
+
+        placement = new ExplorerWindowPlacement(
+            rect.Left,
+            rect.Top,
+            rect.Right - rect.Left,
+            rect.Bottom - rect.Top,
+            IsZoomed(hwnd));
+        return true;
+    }
+
+    public static void StartWindow(string path)
+    {
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "explorer.exe",
+            Arguments = $"/n, \"{path}\"",
+            UseShellExecute = true
+        });
+    }
+
+    public static async Task<IntPtr> WaitForNewWindowAsync(string path, HashSet<IntPtr> existingHandles)
+    {
+        var expectedFolder = GetFolderPath(path);
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            var match = GetOpenWindows().FirstOrDefault(window =>
+                !existingHandles.Contains(window.Hwnd) && PathsEqual(window.Path, expectedFolder));
+            if (match.Hwnd != IntPtr.Zero) return match.Hwnd;
+            await Task.Delay(250);
+        }
+
+        return IntPtr.Zero;
+    }
+
+    public static async Task<bool> OpenTabAsync(IntPtr hwnd, string path)
+    {
+        ShowWindow(hwnd, RestoreWindow);
+        SetForegroundWindow(hwnd);
+        await Task.Delay(150);
+        if (GetForegroundWindow() != hwnd)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] Could not activate Explorer window {hwnd} to open '{path}'.");
+            return false;
+        }
+
+        SendKeyboardShortcut(0x11, 0x54);
+        await Task.Delay(200);
+        if (GetForegroundWindow() != hwnd) return false;
+
+        SendKeyboardShortcut(0x11, 0x4C);
+        await Task.Delay(100);
+        if (GetForegroundWindow() != hwnd) return false;
+
+        SendUnicodeText(path);
+        SendKeyboardKey(0x0D);
+
+        var expectedFolder = GetFolderPath(path);
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            if (GetOpenWindows().Any(window =>
+                window.Hwnd == hwnd && PathsEqual(window.Path, expectedFolder)))
+                return true;
+            await Task.Delay(250);
+        }
+
+        Debug.WriteLine($"[ExplorerMonitor] Timed out waiting for Explorer tab '{path}'.");
+        return false;
+    }
+
+    public static void ApplyPlacement(IntPtr hwnd, ExplorerWindowPlacement placement)
+    {
+        if (placement.Width <= 0 || placement.Height <= 0) return;
+
+        ShowWindow(hwnd, RestoreWindow);
+        if (!SetWindowPos(hwnd, IntPtr.Zero, placement.Left, placement.Top,
+                placement.Width, placement.Height, SetWindowNoZOrder | SetWindowNoActivate))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not restore Explorer window position.");
+
+        if (placement.IsMaximized)
+            ShowWindow(hwnd, MaximizeWindow);
+    }
+
+    private static string GetFolderPath(string path) =>
+        File.Exists(path) && !Directory.Exists(path)
+            ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
+            : path;
+
+    private static bool PathsEqual(string first, string second)
+    {
+        try
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static void SendKeyboardShortcut(ushort modifier, ushort key) => SendKeyboardInputs(
+        CreateKeyboardInput(modifier),
+        CreateKeyboardInput(key),
+        CreateKeyboardInput(key, keyUp: true),
+        CreateKeyboardInput(modifier, keyUp: true));
+
+    private static void SendKeyboardKey(ushort key) => SendKeyboardInputs(
+        CreateKeyboardInput(key),
+        CreateKeyboardInput(key, keyUp: true));
+
+    private static void SendUnicodeText(string text)
+    {
+        var inputs = new INPUT[text.Length * 2];
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            inputs[index * 2] = CreateUnicodeInput(character);
+            inputs[index * 2 + 1] = CreateUnicodeInput(character, keyUp: true);
+        }
+
+        SendKeyboardInputs(inputs);
+    }
+
+    private static INPUT CreateKeyboardInput(ushort key, bool keyUp = false) => new()
+    {
+        Type = InputKeyboard,
+        Union = new InputUnion
+        {
+            Keyboard = new KeyboardInput
+            {
+                VirtualKey = key,
+                Flags = keyUp ? KeyboardEventKeyUp : 0
+            }
+        }
+    };
+
+    private static INPUT CreateUnicodeInput(char character, bool keyUp = false) => new()
+    {
+        Type = InputKeyboard,
+        Union = new InputUnion
+        {
+            Keyboard = new KeyboardInput
+            {
+                ScanCode = character,
+                Flags = KeyboardEventUnicode | (keyUp ? KeyboardEventKeyUp : 0)
+            }
+        }
+    };
+
+    private static void SendKeyboardInputs(params INPUT[] inputs)
+    {
+        var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        if (sent != (uint)inputs.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not send keyboard input to Explorer.");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint Type;
+        public InputUnion Union;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion
+    {
+        [FieldOffset(0)]
+        public KeyboardInput Keyboard;
+
+        [FieldOffset(0)]
+        public MouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint inputCount, INPUT[] inputs, int inputSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+}
