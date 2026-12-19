@@ -185,7 +185,7 @@ public sealed partial class MainWindow : Window
     private void AutoSaveIntervalChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (_isLoadingSettings || double.IsNaN(sender.Value)) return;
-        _settings.AutoSaveIntervalMinutes = Math.Max(1, (int)sender.Value);
+        _settings.AutoSaveIntervalMinutes = Math.Clamp((int)sender.Value, 1, 1440);
         _autoSaveTimer.Interval = TimeSpan.FromMinutes(_settings.AutoSaveIntervalMinutes);
         _settings.Save();
     }
@@ -193,7 +193,7 @@ public sealed partial class MainWindow : Window
     private void HistoryKeepChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (_isLoadingSettings || double.IsNaN(sender.Value)) return;
-        _settings.HistoryKeepCount = Math.Max(1, (int)sender.Value);
+        _settings.HistoryKeepCount = Math.Clamp((int)sender.Value, 1, 100);
         _settings.Save();
     }
 
