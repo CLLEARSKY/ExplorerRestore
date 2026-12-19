@@ -17,6 +17,9 @@ internal static class ExplorerWindowAutomation
 {
     private const int RestoreWindow = 9;
     private const int MaximizeWindow = 3;
+    private const int ShowMaximized = 3;
+    private const uint RestoreToMaximized = 0x0002;
+    private const int MinimizedSentinel = -30000;
     private const uint InputKeyboard = 1;
     private const uint KeyboardEventKeyUp = 0x0002;
     private const uint KeyboardEventUnicode = 0x0004;
@@ -61,19 +64,18 @@ internal static class ExplorerWindowAutomation
 
     public static bool TryGetPlacement(IntPtr hwnd, out ExplorerWindowPlacement placement)
     {
+        // Minimized/maximized GetWindowRect is not the restore rectangle.
+        if ((IsIconic(hwnd) || IsZoomed(hwnd)) && TryGetRestoredPlacement(hwnd, out placement))
+            return true;
+
         if (!GetWindowRect(hwnd, out var rect))
         {
             placement = default;
             return false;
         }
 
-        placement = new ExplorerWindowPlacement(
-            rect.Left,
-            rect.Top,
-            rect.Right - rect.Left,
-            rect.Bottom - rect.Top,
-            IsZoomed(hwnd));
-        return true;
+        return TryCreatePlacement(
+            rect.Left, rect.Top, rect.Right, rect.Bottom, IsZoomed(hwnd), out placement);
     }
 
     public static void StartWindow(string path)
@@ -137,15 +139,61 @@ internal static class ExplorerWindowAutomation
 
     public static void ApplyPlacement(IntPtr hwnd, ExplorerWindowPlacement placement)
     {
-        if (placement.Width <= 0 || placement.Height <= 0) return;
+        var canMove = CanApplyWindowRect(placement);
+        if (!canMove && !placement.IsMaximized) return;
 
         ShowWindow(hwnd, RestoreWindow);
-        if (!SetWindowPos(hwnd, IntPtr.Zero, placement.Left, placement.Top,
+        if (canMove &&
+            !SetWindowPos(hwnd, IntPtr.Zero, placement.Left, placement.Top,
                 placement.Width, placement.Height, SetWindowNoZOrder | SetWindowNoActivate))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not restore Explorer window position.");
 
         if (placement.IsMaximized)
             ShowWindow(hwnd, MaximizeWindow);
+    }
+
+    internal static bool IsMinimizedSentinelPosition(int left, int top) =>
+        left <= MinimizedSentinel || top <= MinimizedSentinel;
+
+    internal static bool CanApplyWindowRect(ExplorerWindowPlacement placement) =>
+        placement.Width > 0 &&
+        placement.Height > 0 &&
+        !IsMinimizedSentinelPosition(placement.Left, placement.Top);
+
+    internal static bool IsSavedMaximized(uint showCmd, uint flags, bool isZoomed) =>
+        isZoomed || showCmd == ShowMaximized || (flags & RestoreToMaximized) != 0;
+
+    internal static bool TryCreatePlacement(
+        int left, int top, int right, int bottom, bool isMaximized, out ExplorerWindowPlacement placement)
+    {
+        var width = right - left;
+        var height = bottom - top;
+        if (width <= 0 || height <= 0 || IsMinimizedSentinelPosition(left, top))
+        {
+            placement = default;
+            return false;
+        }
+
+        placement = new ExplorerWindowPlacement(left, top, width, height, isMaximized);
+        return true;
+    }
+
+    private static bool TryGetRestoredPlacement(IntPtr hwnd, out ExplorerWindowPlacement placement)
+    {
+        var native = new WindowPlacement { Length = (uint)Marshal.SizeOf<WindowPlacement>() };
+        if (!GetWindowPlacement(hwnd, ref native))
+        {
+            placement = default;
+            return false;
+        }
+
+        return TryCreatePlacement(
+            native.NormalPosition.Left,
+            native.NormalPosition.Top,
+            native.NormalPosition.Right,
+            native.NormalPosition.Bottom,
+            IsSavedMaximized(native.ShowCmd, native.Flags, IsZoomed(hwnd)),
+            out placement);
     }
 
     private static string GetFolderPath(string path) =>
@@ -271,11 +319,35 @@ internal static class ExplorerWindowAutomation
         public int Bottom;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowPlacement
+    {
+        public uint Length;
+        public uint Flags;
+        public uint ShowCmd;
+        public NativePoint MinPosition;
+        public NativePoint MaxPosition;
+        public NativeRect NormalPosition;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowPlacement(IntPtr hwnd, ref WindowPlacement placement);
+
     [DllImport("user32.dll")]
     private static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hwnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
