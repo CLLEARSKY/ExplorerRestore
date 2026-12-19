@@ -227,7 +227,11 @@ public sealed partial class MainWindow : Window
         _hotkeyManager = new HotkeyManager(hwnd);
         _hotkeyManager.SaveRequested += async () =>
         {
-            await _monitor.SaveCurrentStateAsync();
+            if (!await _monitor.SaveCurrentStateAsync())
+            {
+                ShowNotification(L("noWindowsToSave"));
+                return;
+            }
             UpdateStatusUI(_monitor.LastSavedState);
             ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
         };
@@ -289,7 +293,11 @@ public sealed partial class MainWindow : Window
         var saveCmd = new XamlUICommand { Label = L("saveNow") };
         saveCmd.ExecuteRequested += async (_, _) =>
         {
-            await _monitor.SaveCurrentStateAsync();
+            if (!await _monitor.SaveCurrentStateAsync())
+            {
+                ShowNotification(L("noWindowsToSave"));
+                return;
+            }
             UpdateStatusUI(_monitor.LastSavedState);
             ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
         };
@@ -335,7 +343,11 @@ public sealed partial class MainWindow : Window
     private async Task AutoSaveAsync()
     {
         if (!_settings.AutoSaveEnabled) return;
-        await _monitor.SaveCurrentStateAsync();
+        if (!await _monitor.SaveCurrentStateAsync())
+        {
+            Log("Auto-save skipped: no open Explorer windows found");
+            return;
+        }
         UpdateStatusUI(_monitor.LastSavedState);
         ShowNotification(LocalizationService.Format("autoSaved", _monitor.LastSavedState?.Windows.Count ?? 0));
         Log("Auto-saved");
@@ -618,7 +630,11 @@ public sealed partial class MainWindow : Window
 
     private async void SaveNow_Click(object sender, RoutedEventArgs e)
     {
-        await _monitor.SaveCurrentStateAsync();
+        if (!await _monitor.SaveCurrentStateAsync())
+        {
+            ShowNotification(L("noWindowsToSave"));
+            return;
+        }
         UpdateStatusUI(_monitor.LastSavedState);
         ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
     }
