@@ -397,7 +397,7 @@ public class ExplorerMonitorService
         }
     }
 
-    private static string GetFolderPath(string path) =>
+    internal static string GetFolderPath(string path) =>
         File.Exists(path) && !Directory.Exists(path)
             ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
             : path;
@@ -428,7 +428,7 @@ public class ExplorerMonitorService
         .Select(group => group.Select(item => item.Window).ToList())
         .ToList();
 
-    private static string NormalizeFolderPath(string path)
+    internal static string NormalizeFolderPath(string path)
     {
         var folderPath = GetFolderPath(path);
         try
@@ -456,7 +456,7 @@ public class ExplorerMonitorService
         return false;
     }
 
-    private static bool FolderGroupsMatch(List<List<string>> expected, List<List<string>> actual, bool preserveTabOrder)
+    internal static bool FolderGroupsMatch(List<List<string>> expected, List<List<string>> actual, bool preserveTabOrder)
     {
         if (expected.Count != actual.Count) return false;
         var unmatched = actual.ToList();
@@ -471,7 +471,7 @@ public class ExplorerMonitorService
         return true;
     }
 
-    private static bool FolderGroupMatches(IReadOnlyList<string> expected, IReadOnlyList<string> actual, bool preserveTabOrder)
+    internal static bool FolderGroupMatches(IReadOnlyList<string> expected, IReadOnlyList<string> actual, bool preserveTabOrder)
     {
         if (expected.Count != actual.Count) return false;
         if (preserveTabOrder)
