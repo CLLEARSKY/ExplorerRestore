@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ExplorerRestore.Services;
 
@@ -23,6 +24,7 @@ public class SavedState
 {
     public DateTime SavedAt { get; set; }
     public List<ExplorerWindowInfo> Windows { get; set; } = new();
+    [JsonIgnore] public string? SourceFilePath { get; set; }
 }
 
 public class ExplorerMonitorService
@@ -124,6 +126,7 @@ public class ExplorerMonitorService
         // Сохраняем в историю
         var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
         await File.WriteAllTextAsync(historyFile, json);
+        state.SourceFilePath = historyFile;
 
         CleanupHistory();
 
@@ -156,7 +159,11 @@ public class ExplorerMonitorService
                 {
                     var json = File.ReadAllText(f);
                     var state = JsonSerializer.Deserialize<SavedState>(json);
-                    if (state != null) list.Add(state);
+                    if (state != null)
+                    {
+                        state.SourceFilePath = f;
+                        list.Add(state);
+                    }
                 }
                 catch { }
             }
@@ -165,25 +172,46 @@ public class ExplorerMonitorService
         return list;
     }
 
-    public void DeleteHistory(SavedState state)
+    public bool DeleteHistory(SavedState state)
     {
         try
         {
+            if (!string.IsNullOrWhiteSpace(state.SourceFilePath))
+            {
+                var fullPath = Path.GetFullPath(state.SourceFilePath);
+                var historyFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_historyFolder));
+                var parent = Path.GetDirectoryName(fullPath);
+                if (parent == null ||
+                    !string.Equals(Path.TrimEndingDirectorySeparator(parent), historyFolder, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!File.Exists(fullPath))
+                    return false;
+
+                File.Delete(fullPath);
+                return true;
+            }
+
             foreach (var file in Directory.GetFiles(_historyFolder, "*.json"))
             {
-                var json = File.ReadAllText(file);
-                var candidate = JsonSerializer.Deserialize<SavedState>(json);
-                if (candidate != null && candidate.SavedAt == state.SavedAt)
+                try
                 {
-                    File.Delete(file);
-                    break;
+                    var json = File.ReadAllText(file);
+                    var candidate = JsonSerializer.Deserialize<SavedState>(json);
+                    if (candidate != null && candidate.SavedAt == state.SavedAt)
+                    {
+                        File.Delete(file);
+                        return true;
+                    }
                 }
+                catch { }
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[ExplorerMonitor] History delete error: {ex.Message}");
         }
+        return false;
     }
 
     public void RestoreWindow(string path)
