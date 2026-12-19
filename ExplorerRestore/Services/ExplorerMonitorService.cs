@@ -112,9 +112,10 @@ public class ExplorerMonitorService
     public async Task SaveCurrentStateAsync()
     {
         var windows = GetOpenExplorerWindows();
+        var savedAt = DateTime.Now;
         var state = new SavedState
         {
-            SavedAt = DateTime.Now,
+            SavedAt = savedAt,
             Windows = windows
         };
 
@@ -122,7 +123,7 @@ public class ExplorerMonitorService
         await File.WriteAllTextAsync(_stateFilePath, json);
 
         // Сохраняем в историю
-        var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
+        var historyFile = GetAvailableHistoryFilePath(savedAt);
         await File.WriteAllTextAsync(historyFile, json);
 
         CleanupHistory();
@@ -131,12 +132,21 @@ public class ExplorerMonitorService
         Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
     }
 
+    private string GetAvailableHistoryFilePath(DateTime savedAt)
+    {
+        var baseName = savedAt.ToString("yyyyMMdd_HHmmss_fff");
+        var historyFile = Path.Combine(_historyFolder, $"{baseName}.json");
+        for (var suffix = 1; File.Exists(historyFile); suffix++)
+            historyFile = Path.Combine(_historyFolder, $"{baseName}_{suffix}.json");
+        return historyFile;
+    }
+
     private void CleanupHistory()
     {
         try
         {
             var files = Directory.GetFiles(_historyFolder, "*.json")
-                .OrderByDescending(f => f)
+                .OrderByDescending(f => f, StringComparer.Ordinal)
                 .Skip(_settings.HistoryKeepCount)
                 .ToList();
             foreach (var f in files) File.Delete(f);
@@ -149,7 +159,7 @@ public class ExplorerMonitorService
         var list = new List<SavedState>();
         try
         {
-            var files = Directory.GetFiles(_historyFolder, "*.json").OrderByDescending(f => f);
+            var files = Directory.GetFiles(_historyFolder, "*.json").OrderByDescending(f => f, StringComparer.Ordinal);
             foreach (var f in files)
             {
                 try
