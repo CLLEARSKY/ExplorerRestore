@@ -243,7 +243,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\\Microsoft\\Windows\\CurrentVersion\\Run", true);
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
             if (key == null) return;
 
             const string name = "ExplorerRestore";
