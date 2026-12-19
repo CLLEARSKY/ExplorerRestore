@@ -109,9 +109,15 @@ public class ExplorerMonitorService
         return false;
     }
 
-    public async Task SaveCurrentStateAsync()
+    public async Task<bool> SaveCurrentStateAsync()
     {
         var windows = GetOpenExplorerWindows();
+        if (windows.Count == 0)
+        {
+            Debug.WriteLine("[ExplorerMonitor] Save skipped: no open Explorer windows");
+            return false;
+        }
+
         var state = new SavedState
         {
             SavedAt = DateTime.Now,
@@ -129,6 +135,7 @@ public class ExplorerMonitorService
 
         LastSavedState = state;
         Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+        return true;
     }
 
     private void CleanupHistory()
