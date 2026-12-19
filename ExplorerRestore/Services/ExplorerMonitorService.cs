@@ -101,12 +101,44 @@ public class ExplorerMonitorService
 
     private bool IsExcluded(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || _settings.ExcludedPaths == null)
+            return false;
+
+        var normalizedPath = NormalizePathForExclusion(path);
+        if (normalizedPath.Length == 0)
+            return false;
+
         foreach (var excl in _settings.ExcludedPaths)
         {
-            if (path.StartsWith(excl, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(excl))
+                continue;
+
+            var normalizedExcl = NormalizePathForExclusion(excl);
+            if (normalizedExcl.Length == 0)
+                continue;
+
+            if (string.Equals(normalizedPath, normalizedExcl, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // Drive roots keep a trailing slash, so C:\ matches C:\Windows but not D:\Windows.
+            var prefix = normalizedExcl.EndsWith('\\') ? normalizedExcl : normalizedExcl + "\\";
+            if (normalizedPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
+    }
+
+    private static string NormalizePathForExclusion(string path)
+    {
+        var normalized = path.Trim().Replace('/', '\\');
+        // Keep drive roots like C:\ so they still match paths on that drive.
+        if (normalized.Length == 3 &&
+            char.IsLetter(normalized[0]) &&
+            normalized[1] == ':' &&
+            normalized[2] == '\\')
+            return normalized;
+
+        return normalized.TrimEnd('\\');
     }
 
     public async Task SaveCurrentStateAsync()
