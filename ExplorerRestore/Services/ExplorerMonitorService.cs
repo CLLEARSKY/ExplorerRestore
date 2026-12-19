@@ -109,26 +109,40 @@ public class ExplorerMonitorService
         return false;
     }
 
-    public async Task SaveCurrentStateAsync()
+    public async Task<bool> SaveCurrentStateAsync()
     {
-        var windows = GetOpenExplorerWindows();
-        var state = new SavedState
+        try
         {
-            SavedAt = DateTime.Now,
-            Windows = windows
-        };
+            var windows = GetOpenExplorerWindows();
+            var state = new SavedState
+            {
+                SavedAt = DateTime.Now,
+                Windows = windows
+            };
 
-        var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(_stateFilePath, json);
+            var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+            var stateFolder = Path.GetDirectoryName(_stateFilePath);
+            if (!string.IsNullOrEmpty(stateFolder))
+                Directory.CreateDirectory(stateFolder);
+            Directory.CreateDirectory(_historyFolder);
 
-        // Сохраняем в историю
-        var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
-        await File.WriteAllTextAsync(historyFile, json);
+            await File.WriteAllTextAsync(_stateFilePath, json);
 
-        CleanupHistory();
+            // Сохраняем в историю
+            var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            await File.WriteAllTextAsync(historyFile, json);
 
-        LastSavedState = state;
-        Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+            CleanupHistory();
+
+            LastSavedState = state;
+            Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] Save error: {ex.Message}");
+            return false;
+        }
     }
 
     private void CleanupHistory()
