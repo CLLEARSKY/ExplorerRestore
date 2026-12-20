@@ -23,40 +23,96 @@ internal static class ExplorerWindowAutomation
     private const uint SetWindowNoZOrder = 0x0004;
     private const uint SetWindowNoActivate = 0x0010;
 
+    internal static bool IsFileSystemPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        path = path.Trim();
+        if (path.Length >= 3 &&
+            char.IsAsciiLetter(path[0]) &&
+            path[1] == ':' &&
+            (path[2] == '\\' || path[2] == '/'))
+            return true;
+
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            path.StartsWith("//", StringComparison.Ordinal))
+        {
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+                path.StartsWith(@"\\.\", StringComparison.Ordinal) ||
+                path.StartsWith("//?/", StringComparison.Ordinal) ||
+                path.StartsWith("//./", StringComparison.Ordinal))
+                return false;
+
+            var segments = path.TrimStart('\\', '/')
+                .Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+            return segments.Length >= 2;
+        }
+
+        return false;
+    }
+
     public static List<ExplorerShellWindow> GetOpenWindows()
     {
         var shellWindowsType = Type.GetTypeFromProgID("Shell.Application")
             ?? throw new InvalidOperationException("Windows Shell automation is unavailable.");
-        dynamic shell = Activator.CreateInstance(shellWindowsType)
-            ?? throw new InvalidOperationException("Could not create the Windows Shell automation object.");
-        dynamic windows = shell.Windows();
-        var result = new List<ExplorerShellWindow>();
-
-        foreach (dynamic window in windows)
+        dynamic? shell = null;
+        dynamic? windows = null;
+        try
         {
-            try
+            shell = Activator.CreateInstance(shellWindowsType)
+                ?? throw new InvalidOperationException("Could not create the Windows Shell automation object.");
+            windows = shell.Windows();
+            var result = new List<ExplorerShellWindow>();
+
+            foreach (dynamic window in windows)
             {
-                string fullName = window.FullName ?? "";
-                if (!fullName.Contains("explorer.exe", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                dynamic? document = null;
+                dynamic? folder = null;
+                dynamic? self = null;
+                try
+                {
+                    string fullName = window.FullName ?? "";
+                    if (!fullName.Contains("explorer.exe", StringComparison.OrdinalIgnoreCase))
+                        continue;
 
-                dynamic document = window.Document;
-                if (document == null) continue;
+                    document = window.Document;
+                    if (document == null) continue;
 
-                string path = document.Folder?.Self?.Path ?? "";
-                long rawHwnd = window.HWND;
-                if (string.IsNullOrWhiteSpace(path) || rawHwnd == 0) continue;
+                    folder = document.Folder;
+                    self = folder?.Self;
+                    string path = self?.Path ?? "";
+                    long rawHwnd = window.HWND;
+                    if (!IsFileSystemPath(path) || rawHwnd == 0) continue;
 
-                string title = window.LocationName ?? Path.GetFileName(path);
-                result.Add(new ExplorerShellWindow(new IntPtr(rawHwnd), path, title));
+                    string title = window.LocationName ?? Path.GetFileName(path);
+                    result.Add(new ExplorerShellWindow(new IntPtr(rawHwnd), path, title));
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[ExplorerMonitor] Could not inspect an Explorer tab: {ex.Message}");
+                }
+                finally
+                {
+                    ReleaseComObject(self);
+                    ReleaseComObject(folder);
+                    ReleaseComObject(document);
+                    ReleaseComObject(window);
+                }
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[ExplorerMonitor] Could not inspect an Explorer tab: {ex.Message}");
-            }
+
+            return result;
         }
+        finally
+        {
+            ReleaseComObject(windows);
+            ReleaseComObject(shell);
+        }
+    }
 
-        return result;
+    private static void ReleaseComObject(object? comObject)
+    {
+        if (comObject != null && Marshal.IsComObject(comObject))
+            Marshal.ReleaseComObject(comObject);
     }
 
     public static bool TryGetPlacement(IntPtr hwnd, out ExplorerWindowPlacement placement)
