@@ -281,7 +281,7 @@ public class ExplorerMonitorService
             var paths = new List<string>();
             foreach (var path in savedTabs.Select(item => item.Path))
             {
-                if (string.IsNullOrWhiteSpace(path)) continue;
+                if (!ExplorerWindowAutomation.IsFileSystemPath(path)) continue;
                 try
                 {
                     if (!Directory.Exists(path) && !File.Exists(path))
@@ -402,16 +402,18 @@ public class ExplorerMonitorService
             ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
             : path;
 
-    private List<List<string>> GetSavedFolderGroups(SavedState state) => GetStateWindowGroups(state)
+    internal List<List<string>> GetSavedFolderGroups(SavedState state) => GetStateWindowGroups(state)
         .Select(group =>
         {
             IEnumerable<ExplorerWindowInfo> tabs = _settings.RestoreTabOrderAndWindowPosition
                 ? group.OrderBy(item => item.TabIndex)
                 : group;
-            return tabs.Select(item => NormalizeFolderPath(item.Path))
-                .Where(path => !string.IsNullOrWhiteSpace(path))
+            return tabs
+                .Where(item => ExplorerWindowAutomation.IsFileSystemPath(item.Path))
+                .Select(item => NormalizeFolderPath(item.Path))
                 .ToList();
         })
+        .Where(group => group.Count > 0)
         .ToList();
 
     internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state) => state.Windows
