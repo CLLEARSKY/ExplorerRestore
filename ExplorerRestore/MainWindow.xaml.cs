@@ -201,12 +201,7 @@ public sealed partial class MainWindow : Window
     {
         if (_isLoadingSettings) return;
 
-        _settings.ExcludedPaths = ExcludedPathsTextBox.Text
-            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => path.Trim().TrimEnd('\\'))
-            .Where(path => path.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        _settings.ExcludedPaths = ExplorerMonitorService.ParseExcludedPaths(ExcludedPathsTextBox.Text);
     }
 
     private void SaveSettings_Click(object sender, RoutedEventArgs e)

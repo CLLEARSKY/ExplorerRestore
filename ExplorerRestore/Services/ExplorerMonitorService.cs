@@ -128,15 +128,35 @@ public class ExplorerMonitorService
         return false;
     }
 
-    private static string NormalizePathForExclusion(string path)
+    internal static List<string> ParseExcludedPaths(string text)
     {
+        if (string.IsNullOrEmpty(text))
+            return new List<string>();
+
+        // WinUI multiline TextBox.Text uses bare \r for line breaks.
+        return text
+            .Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)
+            .Select(NormalizePathForExclusion)
+            .Where(path => path.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static string NormalizePathForExclusion(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
         var normalized = path.Trim().Replace('/', '\\');
-        // Keep drive roots like C:\ so they still match paths on that drive.
-        if (normalized.Length == 3 &&
+        // Keep drive roots like C:\ even if the input was C:\\ or C:/.
+        if (normalized.Length >= 2 &&
             char.IsLetter(normalized[0]) &&
-            normalized[1] == ':' &&
-            normalized[2] == '\\')
-            return normalized;
+            normalized[1] == ':')
+        {
+            var rest = normalized[2..];
+            if (rest.Length > 0 && rest.All(ch => ch == '\\'))
+                return normalized[..2] + "\\";
+        }
 
         return normalized.TrimEnd('\\');
     }
