@@ -218,7 +218,10 @@ public class ExplorerMonitorService
 
     public async Task RestoreHistoryAsync(SavedState state)
     {
-        var expectedGroups = GetSavedFolderGroups(state);
+        var expectedGroups = GetRestorableFolderGroups(state);
+        if (expectedGroups.Count == 0)
+            throw new InvalidOperationException("The saved history has no restorable Explorer folders.");
+
         var openWindows = ExplorerWindowAutomation.GetOpenWindows();
         var exactWindowHandles = new HashSet<IntPtr>();
         foreach (var expectedGroup in expectedGroups)
@@ -227,7 +230,7 @@ public class ExplorerMonitorService
                 .GroupBy(window => window.Hwnd)
                 .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
                     FolderGroupMatches(
-                        expectedGroup.Select(NormalizeFolderPath).ToList(),
+                        expectedGroup,
                         group.Select(window => NormalizeFolderPath(window.Path)).ToList(),
                         _settings.RestoreTabOrderAndWindowPosition));
             if (match != null)
@@ -282,18 +285,8 @@ public class ExplorerMonitorService
             var paths = new List<string>();
             foreach (var path in savedTabs.Select(item => item.Path))
             {
-                if (string.IsNullOrWhiteSpace(path)) continue;
-                try
-                {
-                    if (!Directory.Exists(path) && !File.Exists(path))
-                        Directory.CreateDirectory(path);
-                    if (Directory.Exists(path) || File.Exists(path))
-                        paths.Add(path);
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[ExplorerMonitor] Could not create missing saved folder '{path}': {ex.Message}");
-                }
+                if (TryPrepareSavedPath(path))
+                    paths.Add(path);
             }
             if (paths.Count == 0) continue;
 
@@ -425,18 +418,45 @@ public class ExplorerMonitorService
         return pendingPaths;
     }
 
-    internal List<List<string>> GetSavedFolderGroups(SavedState state) => GetStateWindowGroups(state)
-        .Select(group =>
+    internal List<List<string>> GetRestorableFolderGroups(SavedState state)
+    {
+        var result = new List<List<string>>();
+        foreach (var group in GetStateWindowGroups(state))
         {
             IEnumerable<ExplorerWindowInfo> tabs = _settings.RestoreTabOrderAndWindowPosition
                 ? group.OrderBy(item => item.TabIndex)
                 : group;
-            return tabs.Select(item => NormalizeFolderPath(item.Path))
-                .Where(path => !string.IsNullOrWhiteSpace(path))
-                .ToList();
-        })
-        .Where(paths => paths.Count > 0)
-        .ToList();
+            var paths = new List<string>();
+            foreach (var path in tabs.Select(item => item.Path))
+            {
+                if (!TryPrepareSavedPath(path)) continue;
+                var normalized = NormalizeFolderPath(path);
+                if (!string.IsNullOrWhiteSpace(normalized))
+                    paths.Add(normalized);
+            }
+
+            if (paths.Count > 0)
+                result.Add(paths);
+        }
+
+        return result;
+    }
+
+    internal static bool TryPrepareSavedPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            if (!Directory.Exists(path) && !File.Exists(path))
+                Directory.CreateDirectory(path);
+            return Directory.Exists(path) || File.Exists(path);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] Could not create missing saved folder '{path}': {ex.Message}");
+            return false;
+        }
+    }
 
     internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state) => state.Windows
         .Select((window, index) => new
