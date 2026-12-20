@@ -30,6 +30,8 @@ public class ExplorerMonitorService
     private readonly string _stateFilePath;
     private readonly string _historyFolder;
     private readonly AppSettings _settings;
+    private readonly SemaphoreSlim _saveRestoreLock = new(1, 1);
+    private int _restoreInProgress;
 
     public ExplorerMonitorService(AppSettings settings)
     {
@@ -111,24 +113,32 @@ public class ExplorerMonitorService
 
     public async Task SaveCurrentStateAsync()
     {
-        var windows = GetOpenExplorerWindows();
-        var state = new SavedState
+        await _saveRestoreLock.WaitAsync();
+        try
         {
-            SavedAt = DateTime.Now,
-            Windows = windows
-        };
+            var windows = GetOpenExplorerWindows();
+            var state = new SavedState
+            {
+                SavedAt = DateTime.Now,
+                Windows = windows
+            };
 
-        var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(_stateFilePath, json);
+            var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(_stateFilePath, json);
 
-        // Сохраняем в историю
-        var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
-        await File.WriteAllTextAsync(historyFile, json);
+            // Сохраняем в историю
+            var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            await File.WriteAllTextAsync(historyFile, json);
 
-        CleanupHistory();
+            CleanupHistory();
 
-        LastSavedState = state;
-        Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+            LastSavedState = state;
+            Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+        }
+        finally
+        {
+            _saveRestoreLock.Release();
+        }
     }
 
     private void CleanupHistory()
@@ -218,54 +228,101 @@ public class ExplorerMonitorService
 
     public async Task RestoreHistoryAsync(SavedState state)
     {
-        var expectedGroups = GetSavedFolderGroups(state);
-        var openWindows = ExplorerWindowAutomation.GetOpenWindows();
-        var exactWindowHandles = new HashSet<IntPtr>();
-        foreach (var expectedGroup in expectedGroups)
+        if (!TryBeginRestore()) return;
+
+        try
         {
-            var match = openWindows
-                .GroupBy(window => window.Hwnd)
-                .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
-                    FolderGroupMatches(
-                        expectedGroup.Select(NormalizeFolderPath).ToList(),
-                        group.Select(window => NormalizeFolderPath(window.Path)).ToList(),
-                        _settings.RestoreTabOrderAndWindowPosition));
-            if (match != null)
-                exactWindowHandles.Add(match.Key);
-        }
+            await _saveRestoreLock.WaitAsync();
+            try
+            {
+                var expectedGroups = GetSavedFolderGroups(state);
+                var openWindows = ExplorerWindowAutomation.GetOpenWindows();
+                var exactWindowHandles = new HashSet<IntPtr>();
+                foreach (var expectedGroup in expectedGroups)
+                {
+                    var match = openWindows
+                        .GroupBy(window => window.Hwnd)
+                        .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
+                            FolderGroupMatches(
+                                expectedGroup.Select(NormalizeFolderPath).ToList(),
+                                group.Select(window => NormalizeFolderPath(window.Path)).ToList(),
+                                _settings.RestoreTabOrderAndWindowPosition));
+                    if (match != null)
+                        exactWindowHandles.Add(match.Key);
+                }
 
-        var staleHandles = openWindows.Select(window => window.Hwnd)
-            .Distinct()
-            .Where(hwnd => !exactWindowHandles.Contains(hwnd))
-            .ToHashSet();
-        foreach (var hwnd in staleHandles)
+                var staleHandles = openWindows.Select(window => window.Hwnd)
+                    .Distinct()
+                    .Where(hwnd => !exactWindowHandles.Contains(hwnd))
+                    .ToHashSet();
+                foreach (var hwnd in staleHandles)
+                {
+                    if (!PostMessage(hwnd, WindowMessageClose, IntPtr.Zero, IntPtr.Zero))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not close Explorer window {hwnd} before restoring history.");
+                }
+
+                for (var attempt = 0; staleHandles.Count > 0 && attempt < 40; attempt++)
+                {
+                    await Task.Delay(250);
+                    var remainingHandles = ExplorerWindowAutomation.GetOpenWindows()
+                        .Select(window => window.Hwnd)
+                        .ToHashSet();
+                    staleHandles.IntersectWith(remainingHandles);
+                    if (staleHandles.Count == 0) break;
+                }
+
+                if (staleHandles.Count > 0)
+                    throw new InvalidOperationException("Some Explorer windows could not be closed; history was not restored to avoid duplicates.");
+
+                await RestoreWindowsCoreAsync(state, restoreDuplicatePaths: true);
+                if (!await WaitForSavedStructureAsync(expectedGroups, _settings.RestoreTabOrderAndWindowPosition))
+                    throw new InvalidOperationException("Explorer did not reproduce the saved window and tab groups. See Debug Output for details.");
+            }
+            finally
+            {
+                _saveRestoreLock.Release();
+            }
+        }
+        finally
         {
-            if (!PostMessage(hwnd, WindowMessageClose, IntPtr.Zero, IntPtr.Zero))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not close Explorer window {hwnd} before restoring history.");
+            EndRestore();
         }
-
-        for (var attempt = 0; staleHandles.Count > 0 && attempt < 40; attempt++)
-        {
-            await Task.Delay(250);
-            var remainingHandles = ExplorerWindowAutomation.GetOpenWindows()
-                .Select(window => window.Hwnd)
-                .ToHashSet();
-            staleHandles.IntersectWith(remainingHandles);
-            if (staleHandles.Count == 0) break;
-        }
-
-        if (staleHandles.Count > 0)
-            throw new InvalidOperationException("Some Explorer windows could not be closed; history was not restored to avoid duplicates.");
-
-        await RestoreWindowsAsync(state, restoreDuplicatePaths: true);
-        if (!await WaitForSavedStructureAsync(expectedGroups, _settings.RestoreTabOrderAndWindowPosition))
-            throw new InvalidOperationException("Explorer did not reproduce the saved window and tab groups. See Debug Output for details.");
     }
 
-    public Task RestoreWindowsAsync(SavedState? state = null) =>
-        RestoreWindowsAsync(state, restoreDuplicatePaths: false);
+    public async Task RestoreWindowsAsync(SavedState? state = null)
+    {
+        if (!TryBeginRestore()) return;
 
-    private async Task RestoreWindowsAsync(SavedState? state, bool restoreDuplicatePaths)
+        try
+        {
+            await _saveRestoreLock.WaitAsync();
+            try
+            {
+                await RestoreWindowsCoreAsync(state, restoreDuplicatePaths: false);
+            }
+            finally
+            {
+                _saveRestoreLock.Release();
+            }
+        }
+        finally
+        {
+            EndRestore();
+        }
+    }
+
+    private bool TryBeginRestore()
+    {
+        if (Interlocked.CompareExchange(ref _restoreInProgress, 1, 0) == 0)
+            return true;
+
+        Debug.WriteLine("[ExplorerMonitor] Restore already in progress; skipping");
+        return false;
+    }
+
+    private void EndRestore() => Interlocked.Exchange(ref _restoreInProgress, 0);
+
+    private async Task RestoreWindowsCoreAsync(SavedState? state, bool restoreDuplicatePaths)
     {
         state ??= LastSavedState;
         if (state == null || state.Windows.Count == 0) return;
