@@ -272,6 +272,7 @@ public class ExplorerMonitorService
 
         var openWindows = ExplorerWindowAutomation.GetOpenWindows();
         var groups = GetStateWindowGroups(state);
+        var claimedHandles = new HashSet<IntPtr>();
 
         foreach (var group in groups)
         {
@@ -301,30 +302,10 @@ public class ExplorerMonitorService
                 var expectedPathSet = paths
                     .Select(NormalizeFolderPath)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var existingGroup = openWindows
-                    .GroupBy(window => window.Hwnd)
-                    .Where(windowGroup => windowGroup.All(window => expectedPathSet.Contains(NormalizeFolderPath(window.Path))))
-                    .OrderByDescending(windowGroup => windowGroup.Count(window => expectedPathSet.Contains(NormalizeFolderPath(window.Path))))
-                    .FirstOrDefault();
+                var existingGroup = FindUnclaimedMatchingWindowGroup(openWindows, expectedPathSet, claimedHandles);
                 var existingGroupWindow = existingGroup?.FirstOrDefault() ?? default;
-                var availablePathCounts = (existingGroup?.AsEnumerable() ?? Enumerable.Empty<ExplorerShellWindow>())
-                    .GroupBy(window => NormalizeFolderPath(window.Path), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
-                var pendingPaths = new List<string>();
-                foreach (var path in paths)
-                {
-                    var normalizedPath = NormalizeFolderPath(path);
-                    if (availablePathCounts.TryGetValue(normalizedPath, out var count) && count > 0)
-                    {
-                        availablePathCounts[normalizedPath] = count - 1;
-                        continue;
-                    }
-
-                    var alreadyOpen = openWindows.Any(window =>
-                        string.Equals(NormalizeFolderPath(window.Path), normalizedPath, StringComparison.OrdinalIgnoreCase));
-                    if (restoreDuplicatePaths || !alreadyOpen)
-                        pendingPaths.Add(path);
-                }
+                var pendingPaths = GetPendingRestorePaths(
+                    paths, existingGroup, openWindows, claimedHandles, restoreDuplicatePaths);
 
                 var windowInfo = savedTabs[0];
                 if (pendingPaths.Count == 0 && existingGroupWindow.Hwnd == IntPtr.Zero)
@@ -354,6 +335,8 @@ public class ExplorerMonitorService
                     openWindows.Add(new ExplorerShellWindow(hwnd, GetFolderPath(pendingPaths[0]), Path.GetFileName(pendingPaths[0])));
                     pendingPaths.RemoveAt(0);
                 }
+
+                claimedHandles.Add(hwnd);
 
                 if (_settings.RestoreTabOrderAndWindowPosition)
                 {
@@ -402,7 +385,47 @@ public class ExplorerMonitorService
             ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
             : path;
 
-    private List<List<string>> GetSavedFolderGroups(SavedState state) => GetStateWindowGroups(state)
+    internal static IGrouping<IntPtr, ExplorerShellWindow>? FindUnclaimedMatchingWindowGroup(
+        IEnumerable<ExplorerShellWindow> openWindows,
+        IReadOnlySet<string> expectedPathSet,
+        IReadOnlySet<IntPtr> claimedHandles) => openWindows
+        .GroupBy(window => window.Hwnd)
+        .Where(windowGroup => !claimedHandles.Contains(windowGroup.Key) &&
+            windowGroup.All(window => expectedPathSet.Contains(NormalizeFolderPath(window.Path))))
+        .OrderByDescending(windowGroup => windowGroup.Count(window => expectedPathSet.Contains(NormalizeFolderPath(window.Path))))
+        .FirstOrDefault();
+
+    internal static List<string> GetPendingRestorePaths(
+        IReadOnlyList<string> paths,
+        IEnumerable<ExplorerShellWindow>? existingGroup,
+        IEnumerable<ExplorerShellWindow> openWindows,
+        IReadOnlySet<IntPtr> claimedHandles,
+        bool restoreDuplicatePaths)
+    {
+        var availablePathCounts = (existingGroup ?? Enumerable.Empty<ExplorerShellWindow>())
+            .GroupBy(window => NormalizeFolderPath(window.Path), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+        var pendingPaths = new List<string>();
+        foreach (var path in paths)
+        {
+            var normalizedPath = NormalizeFolderPath(path);
+            if (availablePathCounts.TryGetValue(normalizedPath, out var count) && count > 0)
+            {
+                availablePathCounts[normalizedPath] = count - 1;
+                continue;
+            }
+
+            var alreadyOpen = openWindows.Any(window =>
+                !claimedHandles.Contains(window.Hwnd) &&
+                string.Equals(NormalizeFolderPath(window.Path), normalizedPath, StringComparison.OrdinalIgnoreCase));
+            if (restoreDuplicatePaths || !alreadyOpen)
+                pendingPaths.Add(path);
+        }
+
+        return pendingPaths;
+    }
+
+    internal List<List<string>> GetSavedFolderGroups(SavedState state) => GetStateWindowGroups(state)
         .Select(group =>
         {
             IEnumerable<ExplorerWindowInfo> tabs = _settings.RestoreTabOrderAndWindowPosition
@@ -412,6 +435,7 @@ public class ExplorerMonitorService
                 .Where(path => !string.IsNullOrWhiteSpace(path))
                 .ToList();
         })
+        .Where(paths => paths.Count > 0)
         .ToList();
 
     internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state) => state.Windows
