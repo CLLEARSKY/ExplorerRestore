@@ -218,7 +218,12 @@ public class ExplorerMonitorService
 
     public async Task RestoreHistoryAsync(SavedState state)
     {
-        var expectedGroups = GetSavedFolderGroups(state);
+        var expectedGroups = state?.Windows == null
+            ? []
+            : GetSavedFolderGroups(state);
+        if (expectedGroups.Count == 0)
+            throw new InvalidOperationException("The selected history snapshot has no restorable folders.");
+
         var openWindows = ExplorerWindowAutomation.GetOpenWindows();
         var exactWindowHandles = new HashSet<IntPtr>();
         foreach (var expectedGroup in expectedGroups)
