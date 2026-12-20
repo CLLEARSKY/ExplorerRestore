@@ -428,7 +428,7 @@ public class ExplorerMonitorService
         .Select(group => group.Select(item => item.Window).ToList())
         .ToList();
 
-    private static string NormalizeFolderPath(string path)
+    internal static string NormalizeFolderPath(string path)
     {
         var folderPath = GetFolderPath(path);
         try
@@ -439,6 +439,16 @@ public class ExplorerMonitorService
         {
             return Path.TrimEndingDirectorySeparator(folderPath);
         }
+    }
+
+    internal static string GetTabDisplayName(string path, string? fallbackTitle = null)
+    {
+        var name = Path.GetFileName(path.TrimEnd('\\', '/'));
+        if (!string.IsNullOrEmpty(name))
+            return name;
+
+        var title = fallbackTitle?.Trim();
+        return string.IsNullOrEmpty(title) ? path : title;
     }
 
     private async Task<bool> WaitForSavedStructureAsync(List<List<string>> expectedGroups, bool preserveTabOrder)

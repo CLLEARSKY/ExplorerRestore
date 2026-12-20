@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _autoSaveTimer;
     private HotkeyManager? _hotkeyManager;
     private bool _isLoadingSettings;
+    private bool _isDialogOpen;
 
     public MainWindow()
     {
@@ -363,7 +364,7 @@ public sealed partial class MainWindow : Window
 
         var lines = groups.Take(6).Select((group, index) =>
         {
-            var tabs = group.OrderBy(window => window.TabIndex).Select(window => Path.GetFileName(window.Path)).Take(3);
+            var tabs = group.OrderBy(window => window.TabIndex).Select(window => ExplorerMonitorService.GetTabDisplayName(window.Path, window.Title)).Take(3);
             return LocalizationService.Format("windowLine", index + 1, string.Join(", ", tabs));
         });
         SessionInfoText.Text = string.Join(Environment.NewLine, lines);
@@ -446,7 +447,7 @@ public sealed partial class MainWindow : Window
             });
             info.Children.Add(new TextBlock
             {
-                Text = LocalizationService.Format("windowTabs", ExplorerMonitorService.GetStateWindowGroups(state).Count, state.Windows.Count),
+                Text = LocalizationService.Format("sessionSummary", ExplorerMonitorService.GetStateWindowGroups(state).Count, state.Windows.Count),
                 Opacity = 0.65,
                 FontSize = 12
             });
@@ -495,92 +496,111 @@ public sealed partial class MainWindow : Window
 
     private async void PreviewSavedState_Click(object sender, RoutedEventArgs e)
     {
-        var state = await _monitor.LoadLastStateAsync();
-        var content = new StackPanel { Spacing = 8 };
-        if (state == null || state.Windows.Count == 0)
+        if (_isDialogOpen) return;
+        _isDialogOpen = true;
+        try
         {
-            content.Children.Add(new TextBlock { Text = L("noSavedFolders") });
-        }
-        else
-        {
-            content.Children.Add(new TextBlock
+            var state = await _monitor.LoadLastStateAsync();
+            var content = new StackPanel { Spacing = 8 };
+            if (state == null || state.Windows.Count == 0)
             {
-                Text = LocalizationService.Format("savedAt", state.SavedAt.ToString("g", System.Globalization.CultureInfo.GetCultureInfo(LocalizationService.CurrentCode))),
-                FontWeight = FontWeights.SemiBold
-            });
-            var openPaths = _monitor.GetOpenExplorerWindows()
-                .Select(window => Path.TrimEndingDirectorySeparator(Path.GetFullPath(window.Path)))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var groups = ExplorerMonitorService.GetStateWindowGroups(state);
-            for (var groupIndex = 0; groupIndex < groups.Count; groupIndex++)
+                content.Children.Add(new TextBlock { Text = L("noSavedFolders") });
+            }
+            else
             {
-                var group = groups[groupIndex];
                 content.Children.Add(new TextBlock
                 {
-                    Text = LocalizationService.Format("windowTabs", groupIndex + 1, group.Count),
-                    FontWeight = FontWeights.SemiBold,
-                    Margin = new Thickness(0, 8, 0, 0)
+                    Text = LocalizationService.Format("savedAt", state.SavedAt.ToString("g", System.Globalization.CultureInfo.GetCultureInfo(LocalizationService.CurrentCode))),
+                    FontWeight = FontWeights.SemiBold
                 });
-                foreach (var item in group.OrderBy(window => window.TabIndex))
+                var openPaths = _monitor.GetOpenExplorerWindows()
+                    .Select(window => ExplorerMonitorService.NormalizeFolderPath(window.Path))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var groups = ExplorerMonitorService.GetStateWindowGroups(state);
+                for (var groupIndex = 0; groupIndex < groups.Count; groupIndex++)
                 {
-                    var path = item.Path;
-                    var exists = Directory.Exists(path) || File.Exists(path);
-                    var folderPath = File.Exists(path) && !Directory.Exists(path)
-                        ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
-                        : path;
-                    var normalizedFolderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
-                    var isOpen = exists && openPaths.Contains(normalizedFolderPath);
-                    var status = !exists ? L("willCreate") : isOpen ? L("alreadyOpen") : L("willRestore");
+                    var group = groups[groupIndex];
                     content.Children.Add(new TextBlock
                     {
-                        Text = $"{status}: {path}",
-                        TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(8, 0, 0, 0)
+                        Text = LocalizationService.Format("windowTabs", groupIndex + 1, group.Count),
+                        FontWeight = FontWeights.SemiBold,
+                        Margin = new Thickness(0, 8, 0, 0)
                     });
+                    foreach (var item in group.OrderBy(window => window.TabIndex))
+                    {
+                        var path = item.Path;
+                        var exists = Directory.Exists(path) || File.Exists(path);
+                        var normalizedFolderPath = ExplorerMonitorService.NormalizeFolderPath(path);
+                        var isOpen = exists && openPaths.Contains(normalizedFolderPath);
+                        var status = !exists ? L("willCreate") : isOpen ? L("alreadyOpen") : L("willRestore");
+                        content.Children.Add(new TextBlock
+                        {
+                            Text = $"{status}: {path}",
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(8, 0, 0, 0)
+                        });
+                    }
                 }
             }
-        }
 
-        var dialog = new ContentDialog
+            var dialog = new ContentDialog
+            {
+                Title = L("previewTitle"),
+                Content = new ScrollViewer { Content = content, MaxHeight = 420 },
+                CloseButtonText = L("close"),
+                XamlRoot = Content.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
         {
-            Title = L("previewTitle"),
-            Content = new ScrollViewer { Content = content, MaxHeight = 420 },
-            CloseButtonText = L("close"),
-            XamlRoot = Content.XamlRoot
-        };
-        await dialog.ShowAsync();
+            Log("Preview error: " + ex.Message);
+        }
+        finally
+        {
+            _isDialogOpen = false;
+        }
     }
 
     private async void RestoreHistory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: SavedState state }) return;
-        var confirmation = new ContentDialog
-        {
-            Title = L("restoreConfirmTitle"),
-            Content = L("restoreConfirmBody"),
-            PrimaryButtonText = L("restore"),
-            CloseButtonText = L("cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = Content.XamlRoot
-        };
-        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
-
+        if (_isDialogOpen) return;
+        _isDialogOpen = true;
         try
         {
-            await _monitor.RestoreHistoryAsync(state);
-            ShowNotification(L("historySaved"));
-        }
-        catch (Exception ex)
-        {
-            Log("History restore error: " + ex.Message);
-            var errorDialog = new ContentDialog
+            var confirmation = new ContentDialog
             {
-                Title = L("historyRestoreError"),
-                Content = ex.Message,
-                CloseButtonText = L("close"),
+                Title = L("restoreConfirmTitle"),
+                Content = L("restoreConfirmBody"),
+                PrimaryButtonText = L("restore"),
+                CloseButtonText = L("cancel"),
+                DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = Content.XamlRoot
             };
-            await errorDialog.ShowAsync();
+            if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
+            try
+            {
+                await _monitor.RestoreHistoryAsync(state);
+                ShowNotification(L("historySaved"));
+            }
+            catch (Exception ex)
+            {
+                Log("History restore error: " + ex.Message);
+                var errorDialog = new ContentDialog
+                {
+                    Title = L("historyRestoreError"),
+                    Content = ex.Message,
+                    CloseButtonText = L("close"),
+                    XamlRoot = Content.XamlRoot
+                };
+                await errorDialog.ShowAsync();
+            }
+        }
+        finally
+        {
+            _isDialogOpen = false;
         }
     }
 
