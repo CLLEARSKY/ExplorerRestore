@@ -203,7 +203,11 @@ public sealed partial class MainWindow : Window
 
         _settings.ExcludedPaths = ExcludedPathsTextBox.Text
             .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => path.Trim().TrimEnd('\\'))
+            .Select(path =>
+            {
+                path = path.Trim();
+                return path.Length == 3 && path[1] == ':' && path[2] == '\\' ? path : path.TrimEnd('\\');
+            })
             .Where(path => path.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -212,8 +216,8 @@ public sealed partial class MainWindow : Window
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
         ExcludedPathsChanged(ExcludedPathsTextBox, null!);
-        _settings.Save();
-        ShowNotification(L("settingsSaved"));
+        if (_settings.Save())
+            ShowNotification(L("settingsSaved"));
     }
     private void SetupHotkeys()
     {

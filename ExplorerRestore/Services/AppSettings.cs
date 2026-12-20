@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace ExplorerRestore.Services;
@@ -47,17 +48,25 @@ public class AppSettings
         return new AppSettings();
     }
 
-    public void Save()
+    public bool Save()
     {
+        var tempPath = SettingsPath + ".tmp";
         try
         {
             Normalize();
             var dir = Path.GetDirectoryName(SettingsPath)!;
             Directory.CreateDirectory(dir);
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(SettingsPath, json);
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, SettingsPath, overwrite: true);
+            return true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("[AppSettings] Save failed: " + ex.Message);
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            return false;
+        }
     }
 
     private void Normalize()
@@ -65,6 +74,20 @@ public class AppSettings
         AutoSaveIntervalMinutes = Math.Clamp(AutoSaveIntervalMinutes, 1, 1440);
         HistoryKeepCount = Math.Clamp(HistoryKeepCount, 1, 100);
         Language ??= string.Empty;
-        ExcludedPaths ??= new List<string>();
+        ExcludedPaths = (ExcludedPaths ?? new List<string>())
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(NormalizeExcludedPath)
+            .Where(path => path.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string NormalizeExcludedPath(string path)
+    {
+        path = path.Trim();
+        // Keep drive roots such as C:\ instead of trimming them to C:
+        if (path.Length == 3 && path[1] == ':' && path[2] == '\\')
+            return path;
+        return path.TrimEnd('\\');
     }
 }
