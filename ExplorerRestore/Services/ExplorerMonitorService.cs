@@ -109,26 +109,40 @@ public class ExplorerMonitorService
         return false;
     }
 
-    public async Task SaveCurrentStateAsync()
+    public async Task<bool> SaveCurrentStateAsync()
     {
-        var windows = GetOpenExplorerWindows();
-        var state = new SavedState
+        try
         {
-            SavedAt = DateTime.Now,
-            Windows = windows
-        };
+            var windows = GetOpenExplorerWindows();
+            var state = new SavedState
+            {
+                SavedAt = DateTime.Now,
+                Windows = windows
+            };
 
-        var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(_stateFilePath, json);
+            var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+            var stateFolder = Path.GetDirectoryName(_stateFilePath);
+            if (!string.IsNullOrEmpty(stateFolder))
+                Directory.CreateDirectory(stateFolder);
+            Directory.CreateDirectory(_historyFolder);
 
-        // Сохраняем в историю
-        var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
-        await File.WriteAllTextAsync(historyFile, json);
+            await AtomicFile.WriteAllTextAsync(_stateFilePath, json);
 
-        CleanupHistory();
+            // Сохраняем в историю
+            var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            await AtomicFile.WriteAllTextAsync(historyFile, json);
 
-        LastSavedState = state;
-        Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+            CleanupHistory();
+
+            LastSavedState = state;
+            Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] Save error: {ex.Message}");
+            return false;
+        }
     }
 
     private void CleanupHistory()
@@ -155,7 +169,7 @@ public class ExplorerMonitorService
                 try
                 {
                     var json = File.ReadAllText(f);
-                    var state = JsonSerializer.Deserialize<SavedState>(json);
+                    var state = NormalizeSavedState(JsonSerializer.Deserialize<SavedState>(json));
                     if (state != null) list.Add(state);
                 }
                 catch { }
@@ -210,7 +224,7 @@ public class ExplorerMonitorService
         try
         {
             var json = await File.ReadAllTextAsync(_stateFilePath);
-            LastSavedState = JsonSerializer.Deserialize<SavedState>(json);
+            LastSavedState = NormalizeSavedState(JsonSerializer.Deserialize<SavedState>(json));
             return LastSavedState;
         }
         catch { return null; }
@@ -414,19 +428,45 @@ public class ExplorerMonitorService
         })
         .ToList();
 
-    internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state) => state.Windows
-        .Select((window, index) => new
+    internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state)
+    {
+        var windows = (state.Windows ?? new List<ExplorerWindowInfo>())
+            .Where(window => window != null)
+            .ToList();
+        return windows
+            .Select((window, index) => new
+            {
+                Window = window,
+                GroupKey = window.WindowGroupId > 0
+                    ? (1L, (long)window.WindowGroupId)
+                    : window.Hwnd != 0
+                        ? (2L, window.Hwnd)
+                        : (3L, (long)index + 1)
+            })
+            .GroupBy(item => item.GroupKey)
+            .Select(group => group.Select(item => item.Window).ToList())
+            .ToList();
+    }
+
+    private static SavedState? NormalizeSavedState(SavedState? state)
+    {
+        if (state == null) return null;
+
+        var windows = new List<ExplorerWindowInfo>();
+        if (state.Windows != null)
         {
-            Window = window,
-            GroupKey = window.WindowGroupId > 0
-                ? (1L, (long)window.WindowGroupId)
-                : window.Hwnd != 0
-                    ? (2L, window.Hwnd)
-                    : (3L, (long)index + 1)
-        })
-        .GroupBy(item => item.GroupKey)
-        .Select(group => group.Select(item => item.Window).ToList())
-        .ToList();
+            foreach (var window in state.Windows)
+            {
+                if (window == null) continue;
+                window.Path ??= string.Empty;
+                window.Title ??= string.Empty;
+                windows.Add(window);
+            }
+        }
+
+        state.Windows = windows;
+        return state;
+    }
 
     private static string NormalizeFolderPath(string path)
     {
