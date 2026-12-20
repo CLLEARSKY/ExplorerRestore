@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace ExplorerRestore.Services;
@@ -48,25 +47,17 @@ public class AppSettings
         return new AppSettings();
     }
 
-    public bool Save()
+    public void Save()
     {
-        var tempPath = SettingsPath + ".tmp";
         try
         {
             Normalize();
             var dir = Path.GetDirectoryName(SettingsPath)!;
             Directory.CreateDirectory(dir);
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(tempPath, json);
-            File.Move(tempPath, SettingsPath, overwrite: true);
-            return true;
+            File.WriteAllText(SettingsPath, json);
         }
-        catch (Exception ex)
-        {
-            Debug.WriteLine("[AppSettings] Save failed: " + ex.Message);
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-            return false;
-        }
+        catch { }
     }
 
     private void Normalize()
@@ -76,18 +67,8 @@ public class AppSettings
         Language ??= string.Empty;
         ExcludedPaths = (ExcludedPaths ?? new List<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(NormalizeExcludedPath)
-            .Where(path => path.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(path => path.Trim())
+            .Distinct()
             .ToList();
-    }
-
-    private static string NormalizeExcludedPath(string path)
-    {
-        path = path.Trim();
-        // Keep drive roots such as C:\ instead of trimming them to C:
-        if (path.Length == 3 && path[1] == ':' && path[2] == '\\')
-            return path;
-        return path.TrimEnd('\\');
     }
 }
