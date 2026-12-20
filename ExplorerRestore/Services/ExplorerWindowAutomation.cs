@@ -104,7 +104,8 @@ internal static class ExplorerWindowAutomation
 
     public static async Task<bool> OpenTabAsync(IntPtr hwnd, string path)
     {
-        ShowWindow(hwnd, RestoreWindow);
+        if (IsIconic(hwnd))
+            ShowWindow(hwnd, RestoreWindow);
         SetForegroundWindow(hwnd);
         await Task.Delay(150);
         if (GetForegroundWindow() != hwnd)
