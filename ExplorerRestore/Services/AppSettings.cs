@@ -38,7 +38,9 @@ public class AppSettings
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                settings.Normalize();
+                return settings;
             }
         }
         catch { }
@@ -49,11 +51,24 @@ public class AppSettings
     {
         try
         {
+            Normalize();
             var dir = Path.GetDirectoryName(SettingsPath)!;
             Directory.CreateDirectory(dir);
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(SettingsPath, json);
         }
         catch { }
+    }
+
+    private void Normalize()
+    {
+        AutoSaveIntervalMinutes = Math.Clamp(AutoSaveIntervalMinutes, 1, 1440);
+        HistoryKeepCount = Math.Clamp(HistoryKeepCount, 1, 100);
+        Language ??= string.Empty;
+        ExcludedPaths = (ExcludedPaths ?? new List<string>())
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path.Trim())
+            .Distinct()
+            .ToList();
     }
 }

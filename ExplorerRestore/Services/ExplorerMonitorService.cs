@@ -137,7 +137,7 @@ public class ExplorerMonitorService
         {
             var files = Directory.GetFiles(_historyFolder, "*.json")
                 .OrderByDescending(f => f)
-                .Skip(_settings.HistoryKeepCount)
+                .Skip(Math.Clamp(_settings.HistoryKeepCount, 1, 100))
                 .ToList();
             foreach (var f in files) File.Delete(f);
         }
