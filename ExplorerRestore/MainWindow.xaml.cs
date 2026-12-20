@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _autoSaveTimer;
     private HotkeyManager? _hotkeyManager;
     private bool _isLoadingSettings;
+    private bool _isDialogOpen;
 
     public MainWindow()
     {
@@ -446,7 +447,7 @@ public sealed partial class MainWindow : Window
             });
             info.Children.Add(new TextBlock
             {
-                Text = LocalizationService.Format("windowTabs", ExplorerMonitorService.GetStateWindowGroups(state).Count, state.Windows.Count),
+                Text = LocalizationService.Format("sessionSummary", ExplorerMonitorService.GetStateWindowGroups(state).Count, state.Windows.Count),
                 Opacity = 0.65,
                 FontSize = 12
             });
@@ -495,6 +496,8 @@ public sealed partial class MainWindow : Window
 
     private async void PreviewSavedState_Click(object sender, RoutedEventArgs e)
     {
+        if (_isDialogOpen) return;
+        _isDialogOpen = true;
         try
         {
             var state = await _monitor.LoadLastStateAsync();
@@ -553,38 +556,51 @@ public sealed partial class MainWindow : Window
         {
             Log("Preview error: " + ex.Message);
         }
+        finally
+        {
+            _isDialogOpen = false;
+        }
     }
 
     private async void RestoreHistory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: SavedState state }) return;
-        var confirmation = new ContentDialog
-        {
-            Title = L("restoreConfirmTitle"),
-            Content = L("restoreConfirmBody"),
-            PrimaryButtonText = L("restore"),
-            CloseButtonText = L("cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = Content.XamlRoot
-        };
-        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
-
+        if (_isDialogOpen) return;
+        _isDialogOpen = true;
         try
         {
-            await _monitor.RestoreHistoryAsync(state);
-            ShowNotification(L("historySaved"));
-        }
-        catch (Exception ex)
-        {
-            Log("History restore error: " + ex.Message);
-            var errorDialog = new ContentDialog
+            var confirmation = new ContentDialog
             {
-                Title = L("historyRestoreError"),
-                Content = ex.Message,
-                CloseButtonText = L("close"),
+                Title = L("restoreConfirmTitle"),
+                Content = L("restoreConfirmBody"),
+                PrimaryButtonText = L("restore"),
+                CloseButtonText = L("cancel"),
+                DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = Content.XamlRoot
             };
-            await errorDialog.ShowAsync();
+            if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
+            try
+            {
+                await _monitor.RestoreHistoryAsync(state);
+                ShowNotification(L("historySaved"));
+            }
+            catch (Exception ex)
+            {
+                Log("History restore error: " + ex.Message);
+                var errorDialog = new ContentDialog
+                {
+                    Title = L("historyRestoreError"),
+                    Content = ex.Message,
+                    CloseButtonText = L("close"),
+                    XamlRoot = Content.XamlRoot
+                };
+                await errorDialog.ShowAsync();
+            }
+        }
+        finally
+        {
+            _isDialogOpen = false;
         }
     }
 
