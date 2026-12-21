@@ -272,24 +272,7 @@ public class ExplorerMonitorService
     {
         var expectedGroups = GetSavedFolderGroups(state);
         var openWindows = ExplorerWindowAutomation.GetOpenWindows();
-        var exactWindowHandles = new HashSet<IntPtr>();
-        foreach (var expectedGroup in expectedGroups)
-        {
-            var match = openWindows
-                .GroupBy(window => window.Hwnd)
-                .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
-                    FolderGroupMatches(
-                        expectedGroup.Select(NormalizeFolderPath).ToList(),
-                        group.Select(window => NormalizeFolderPath(window.Path)).ToList(),
-                        _settings.RestoreTabOrderAndWindowPosition));
-            if (match != null)
-                exactWindowHandles.Add(match.Key);
-        }
-
-        var staleHandles = openWindows.Select(window => window.Hwnd)
-            .Distinct()
-            .Where(hwnd => !exactWindowHandles.Contains(hwnd))
-            .ToHashSet();
+        var staleHandles = GetStaleWindowHandles(openWindows, expectedGroups);
         foreach (var hwnd in staleHandles)
         {
             if (!PostMessage(hwnd, WindowMessageClose, IntPtr.Zero, IntPtr.Zero))
@@ -493,14 +476,49 @@ public class ExplorerMonitorService
         }
     }
 
+    internal HashSet<IntPtr> GetStaleWindowHandles(
+        IReadOnlyList<ExplorerShellWindow> openWindows,
+        List<List<string>> expectedGroups)
+    {
+        var exactWindowHandles = new HashSet<IntPtr>();
+        foreach (var expectedGroup in expectedGroups)
+        {
+            var match = openWindows
+                .GroupBy(window => window.Hwnd)
+                .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
+                    FolderGroupMatches(
+                        expectedGroup.Select(NormalizeFolderPath).ToList(),
+                        GetNonExcludedFolderPaths(group),
+                        _settings.RestoreTabOrderAndWindowPosition));
+            if (match != null)
+                exactWindowHandles.Add(match.Key);
+        }
+
+        return openWindows.Select(window => window.Hwnd)
+            .Distinct()
+            .Where(hwnd => !exactWindowHandles.Contains(hwnd) &&
+                !openWindows.Where(window => window.Hwnd == hwnd).All(window => IsExcluded(window.Path)))
+            .ToHashSet();
+    }
+
+    internal List<List<string>> GetActualFolderGroups(IReadOnlyList<ExplorerShellWindow> openWindows) =>
+        openWindows
+            .GroupBy(window => window.Hwnd)
+            .Select(GetNonExcludedFolderPaths)
+            .Where(group => group.Count > 0)
+            .ToList();
+
+    private List<string> GetNonExcludedFolderPaths(IEnumerable<ExplorerShellWindow> windows) =>
+        windows
+            .Where(window => !IsExcluded(window.Path))
+            .Select(window => NormalizeFolderPath(window.Path))
+            .ToList();
+
     private async Task<bool> WaitForSavedStructureAsync(List<List<string>> expectedGroups, bool preserveTabOrder)
     {
         for (var attempt = 0; attempt < 60; attempt++)
         {
-            var actualGroups = ExplorerWindowAutomation.GetOpenWindows()
-                .GroupBy(window => window.Hwnd)
-                .Select(group => group.Select(window => NormalizeFolderPath(window.Path)).ToList())
-                .ToList();
+            var actualGroups = GetActualFolderGroups(ExplorerWindowAutomation.GetOpenWindows());
             if (FolderGroupsMatch(expectedGroups, actualGroups, preserveTabOrder)) return true;
             await Task.Delay(250);
         }
@@ -508,7 +526,7 @@ public class ExplorerMonitorService
         return false;
     }
 
-    private static bool FolderGroupsMatch(List<List<string>> expected, List<List<string>> actual, bool preserveTabOrder)
+    internal static bool FolderGroupsMatch(List<List<string>> expected, List<List<string>> actual, bool preserveTabOrder)
     {
         if (expected.Count != actual.Count) return false;
         var unmatched = actual.ToList();
