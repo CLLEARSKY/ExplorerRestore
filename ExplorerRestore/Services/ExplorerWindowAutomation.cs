@@ -27,36 +27,72 @@ internal static class ExplorerWindowAutomation
     {
         var shellWindowsType = Type.GetTypeFromProgID("Shell.Application")
             ?? throw new InvalidOperationException("Windows Shell automation is unavailable.");
-        dynamic shell = Activator.CreateInstance(shellWindowsType)
-            ?? throw new InvalidOperationException("Could not create the Windows Shell automation object.");
-        dynamic windows = shell.Windows();
-        var result = new List<ExplorerShellWindow>();
-
-        foreach (dynamic window in windows)
+        dynamic? shell = null;
+        dynamic? windows = null;
+        try
         {
-            try
+            shell = Activator.CreateInstance(shellWindowsType)
+                ?? throw new InvalidOperationException("Could not create the Windows Shell automation object.");
+            windows = shell.Windows();
+            var result = new List<ExplorerShellWindow>();
+
+            foreach (dynamic window in windows)
             {
-                string fullName = window.FullName ?? "";
-                if (!fullName.Contains("explorer.exe", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                dynamic? document = null;
+                dynamic? folder = null;
+                dynamic? self = null;
+                try
+                {
+                    string fullName = window.FullName ?? "";
+                    if (!fullName.Contains("explorer.exe", StringComparison.OrdinalIgnoreCase))
+                        continue;
 
-                dynamic document = window.Document;
-                if (document == null) continue;
+                    document = window.Document;
+                    if (document == null) continue;
 
-                string path = document.Folder?.Self?.Path ?? "";
-                long rawHwnd = window.HWND;
-                if (string.IsNullOrWhiteSpace(path) || rawHwnd == 0) continue;
+                    folder = document.Folder;
+                    self = folder?.Self;
+                    string path = self?.Path ?? "";
+                    long rawHwnd = window.HWND;
+                    if (string.IsNullOrWhiteSpace(path) || rawHwnd == 0) continue;
 
-                string title = window.LocationName ?? Path.GetFileName(path);
-                result.Add(new ExplorerShellWindow(new IntPtr(rawHwnd), path, title));
+                    string title = window.LocationName ?? Path.GetFileName(path);
+                    result.Add(new ExplorerShellWindow(new IntPtr(rawHwnd), path, title));
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[ExplorerMonitor] Could not inspect an Explorer tab: {ex.Message}");
+                }
+                finally
+                {
+                    ReleaseComObject(self);
+                    ReleaseComObject(folder);
+                    ReleaseComObject(document);
+                    ReleaseComObject(window);
+                }
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[ExplorerMonitor] Could not inspect an Explorer tab: {ex.Message}");
-            }
+
+            return result;
         }
+        finally
+        {
+            ReleaseComObject(windows);
+            ReleaseComObject(shell);
+        }
+    }
 
-        return result;
+    private static void ReleaseComObject(object? value)
+    {
+        if (value == null || !Marshal.IsComObject(value)) return;
+
+        try
+        {
+            Marshal.ReleaseComObject(value);
+        }
+        catch
+        {
+            // Cleanup must not break window enumeration.
+        }
     }
 
     public static bool TryGetPlacement(IntPtr hwnd, out ExplorerWindowPlacement placement)
