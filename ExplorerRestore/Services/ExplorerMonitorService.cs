@@ -155,7 +155,7 @@ public class ExplorerMonitorService
                 try
                 {
                     var json = File.ReadAllText(f);
-                    var state = JsonSerializer.Deserialize<SavedState>(json);
+                    var state = SanitizeSavedState(JsonSerializer.Deserialize<SavedState>(json));
                     if (state != null) list.Add(state);
                 }
                 catch { }
@@ -172,7 +172,7 @@ public class ExplorerMonitorService
             foreach (var file in Directory.GetFiles(_historyFolder, "*.json"))
             {
                 var json = File.ReadAllText(file);
-                var candidate = JsonSerializer.Deserialize<SavedState>(json);
+                var candidate = SanitizeSavedState(JsonSerializer.Deserialize<SavedState>(json));
                 if (candidate != null && candidate.SavedAt == state.SavedAt)
                 {
                     File.Delete(file);
@@ -210,7 +210,7 @@ public class ExplorerMonitorService
         try
         {
             var json = await File.ReadAllTextAsync(_stateFilePath);
-            LastSavedState = JsonSerializer.Deserialize<SavedState>(json);
+            LastSavedState = SanitizeSavedState(JsonSerializer.Deserialize<SavedState>(json));
             return LastSavedState;
         }
         catch { return null; }
@@ -414,22 +414,43 @@ public class ExplorerMonitorService
         })
         .ToList();
 
-    internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state) => state.Windows
-        .Select((window, index) => new
-        {
-            Window = window,
-            GroupKey = window.WindowGroupId > 0
-                ? (1L, (long)window.WindowGroupId)
-                : window.Hwnd != 0
-                    ? (2L, window.Hwnd)
-                    : (3L, (long)index + 1)
-        })
-        .GroupBy(item => item.GroupKey)
-        .Select(group => group.Select(item => item.Window).ToList())
-        .ToList();
-
-    private static string NormalizeFolderPath(string path)
+    internal static SavedState? SanitizeSavedState(SavedState? state)
     {
+        if (state == null) return null;
+
+        state.Windows ??= new();
+        state.Windows.RemoveAll(window => window == null || string.IsNullOrWhiteSpace(window.Path));
+        foreach (var window in state.Windows)
+            window.Title ??= string.Empty;
+
+        return state;
+    }
+
+    internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state)
+    {
+        if (state?.Windows == null) return new();
+
+        return state.Windows
+            .Select((window, index) => new { Window = window, Index = index })
+            .Where(item => item.Window != null && !string.IsNullOrWhiteSpace(item.Window.Path))
+            .Select(item => new
+            {
+                item.Window,
+                GroupKey = item.Window.WindowGroupId > 0
+                    ? (1L, (long)item.Window.WindowGroupId)
+                    : item.Window.Hwnd != 0
+                        ? (2L, item.Window.Hwnd)
+                        : (3L, (long)item.Index + 1)
+            })
+            .GroupBy(item => item.GroupKey)
+            .Select(group => group.Select(item => item.Window).ToList())
+            .ToList();
+    }
+
+    private static string NormalizeFolderPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+
         var folderPath = GetFolderPath(path);
         try
         {
