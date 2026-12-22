@@ -115,7 +115,7 @@ public sealed partial class MainWindow : Window
         ApplyLocalization();
         UpdateStatusUI(_monitor.LastSavedState);
         SetupTrayMenu();
-        RefreshHistoryList();
+        RefreshHistoryListIfVisible();
     }
 
     private void ApplyLocalization()
@@ -229,6 +229,7 @@ public sealed partial class MainWindow : Window
         {
             await _monitor.SaveCurrentStateAsync();
             UpdateStatusUI(_monitor.LastSavedState);
+            RefreshHistoryListIfVisible();
             ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
         };
         _hotkeyManager.RestoreRequested += async () =>
@@ -291,6 +292,7 @@ public sealed partial class MainWindow : Window
         {
             await _monitor.SaveCurrentStateAsync();
             UpdateStatusUI(_monitor.LastSavedState);
+            RefreshHistoryListIfVisible();
             ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
         };
         menu.Items.Add(new MenuFlyoutItem { Command = saveCmd, Text = L("saveNow") });
@@ -337,6 +339,7 @@ public sealed partial class MainWindow : Window
         if (!_settings.AutoSaveEnabled) return;
         await _monitor.SaveCurrentStateAsync();
         UpdateStatusUI(_monitor.LastSavedState);
+        RefreshHistoryListIfVisible();
         ShowNotification(LocalizationService.Format("autoSaved", _monitor.LastSavedState?.Windows.Count ?? 0));
         Log("Auto-saved");
     }
@@ -410,6 +413,12 @@ public sealed partial class MainWindow : Window
         NotificationsSettingsPanel.Visibility = Visibility.Collapsed;
         HistoryPanel.Visibility = Visibility.Visible;
         RefreshHistoryList();
+    }
+
+    private void RefreshHistoryListIfVisible()
+    {
+        if (SettingsOverlay.Visibility == Visibility.Visible && HistoryPanel.Visibility == Visibility.Visible)
+            RefreshHistoryList();
     }
 
     private void RefreshHistoryList()
@@ -620,6 +629,7 @@ public sealed partial class MainWindow : Window
     {
         await _monitor.SaveCurrentStateAsync();
         UpdateStatusUI(_monitor.LastSavedState);
+        RefreshHistoryListIfVisible();
         ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
     }
 
