@@ -262,13 +262,16 @@ public class ExplorerMonitorService
             throw new InvalidOperationException("Explorer did not reproduce the saved window and tab groups. See Debug Output for details.");
     }
 
-    public Task RestoreWindowsAsync(SavedState? state = null) =>
+    public Task<bool> RestoreWindowsAsync(SavedState? state = null) =>
         RestoreWindowsAsync(state, restoreDuplicatePaths: false);
 
-    private async Task RestoreWindowsAsync(SavedState? state, bool restoreDuplicatePaths)
+    private async Task<bool> RestoreWindowsAsync(SavedState? state, bool restoreDuplicatePaths)
     {
+        if (state == null && LastSavedState == null)
+            await LoadLastStateAsync();
+
         state ??= LastSavedState;
-        if (state == null || state.Windows.Count == 0) return;
+        if (state == null || state.Windows.Count == 0) return false;
 
         var openWindows = ExplorerWindowAutomation.GetOpenWindows();
         var groups = GetStateWindowGroups(state);
@@ -395,6 +398,8 @@ public class ExplorerMonitorService
                 Debug.WriteLine($"[ExplorerMonitor] Restore error: {ex.Message}");
             }
         }
+
+        return true;
     }
 
     private static string GetFolderPath(string path) =>

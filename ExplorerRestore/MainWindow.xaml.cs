@@ -233,8 +233,7 @@ public sealed partial class MainWindow : Window
         };
         _hotkeyManager.RestoreRequested += async () =>
         {
-            await _monitor.RestoreWindowsAsync();
-            ShowNotification(L("restoreComplete"));
+            await RestoreLastSessionAsync();
         };
         _hotkeyManager.Register();
     }
@@ -298,8 +297,7 @@ public sealed partial class MainWindow : Window
         var restoreCmd = new XamlUICommand { Label = L("restore") };
         restoreCmd.ExecuteRequested += async (_, _) =>
         {
-            await _monitor.RestoreWindowsAsync();
-            ShowNotification(L("restoreComplete"));
+            await RestoreLastSessionAsync();
         };
         menu.Items.Add(new MenuFlyoutItem { Command = restoreCmd, Text = L("restore") });
 
@@ -341,8 +339,25 @@ public sealed partial class MainWindow : Window
         Log("Auto-saved");
     }
 
+    private async Task RestoreLastSessionAsync()
+    {
+        var restored = await _monitor.RestoreWindowsAsync();
+        if (restored)
+        {
+            UpdateStatusUI(_monitor.LastSavedState);
+            ShowNotification(L("restoreComplete"));
+        }
+        else
+        {
+            ShowNotification(L("noWindows"));
+        }
+    }
+
     private void UpdateStatusUI(SavedState? state)
     {
+        if (RestoreButton != null)
+            RestoreButton.IsEnabled = state != null && state.Windows.Count > 0;
+
         if (StatusText == null) return;
 
         if (state == null || state.Windows.Count == 0)
@@ -625,8 +640,7 @@ public sealed partial class MainWindow : Window
 
     private async void RestoreNow_Click(object sender, RoutedEventArgs e)
     {
-        await _monitor.RestoreWindowsAsync();
-        ShowNotification(L("restoreComplete"));
+        await RestoreLastSessionAsync();
     }
 
     private void ExitApp()
