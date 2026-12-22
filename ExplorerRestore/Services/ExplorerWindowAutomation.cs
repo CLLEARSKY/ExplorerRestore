@@ -111,6 +111,16 @@ internal static class ExplorerWindowAutomation
             return false;
         }
 
+        var expectedFolder = GetFolderPath(path);
+        var existingMatchCount = CountMatchingTabs(GetOpenWindows(), hwnd, expectedFolder);
+
+        if (!await WaitForModifierKeysReleasedAsync())
+        {
+            Debug.WriteLine($"[ExplorerMonitor] Modifier keys were still held; skipped opening Explorer tab '{path}'.");
+            return false;
+        }
+        if (GetForegroundWindow() != hwnd) return false;
+
         SendKeyboardShortcut(0x11, 0x54);
         await Task.Delay(200);
         if (GetForegroundWindow() != hwnd) return false;
@@ -122,11 +132,9 @@ internal static class ExplorerWindowAutomation
         SendUnicodeText(path);
         SendKeyboardKey(0x0D);
 
-        var expectedFolder = GetFolderPath(path);
         for (var attempt = 0; attempt < 60; attempt++)
         {
-            if (GetOpenWindows().Any(window =>
-                window.Hwnd == hwnd && PathsEqual(window.Path, expectedFolder)))
+            if (CountMatchingTabs(GetOpenWindows(), hwnd, expectedFolder) > existingMatchCount)
                 return true;
             await Task.Delay(250);
         }
@@ -153,6 +161,12 @@ internal static class ExplorerWindowAutomation
             ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
             : path;
 
+    internal static int CountMatchingTabs(
+        IEnumerable<ExplorerShellWindow> windows,
+        IntPtr hwnd,
+        string expectedFolder) =>
+        windows.Count(window => window.Hwnd == hwnd && PathsEqual(window.Path, expectedFolder));
+
     private static bool PathsEqual(string first, string second)
     {
         try
@@ -168,6 +182,27 @@ internal static class ExplorerWindowAutomation
         }
     }
 
+    private static bool IsVirtualKeyDown(int virtualKey) =>
+        (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+
+    private static bool AreModifierKeysDown() =>
+        IsVirtualKeyDown(0x10) || // Shift
+        IsVirtualKeyDown(0x11) || // Ctrl
+        IsVirtualKeyDown(0x12) || // Alt
+        IsVirtualKeyDown(0x5B) || // Left Win
+        IsVirtualKeyDown(0x5C);   // Right Win
+
+    private static async Task<bool> WaitForModifierKeysReleasedAsync()
+    {
+        for (var attempt = 0; attempt < 80; attempt++)
+        {
+            if (!AreModifierKeysDown()) return true;
+            await Task.Delay(25);
+        }
+
+        return !AreModifierKeysDown();
+    }
+
     private static void SendKeyboardShortcut(ushort modifier, ushort key) => SendKeyboardInputs(
         CreateKeyboardInput(modifier),
         CreateKeyboardInput(key),
@@ -180,6 +215,8 @@ internal static class ExplorerWindowAutomation
 
     private static void SendUnicodeText(string text)
     {
+        if (string.IsNullOrEmpty(text)) return;
+
         var inputs = new INPUT[text.Length * 2];
         for (var index = 0; index < text.Length; index++)
         {
@@ -291,4 +328,7 @@ internal static class ExplorerWindowAutomation
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
 }
