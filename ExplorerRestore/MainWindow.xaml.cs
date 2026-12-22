@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.Win32;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -351,6 +352,7 @@ public sealed partial class MainWindow : Window
             WindowsCountText.Text = "0";
             TabsCountText.Text = "0";
             LastSaveText.Text = "—";
+            LastSaveText.SetValue(ToolTipService.ToolTipProperty, null);
             SessionInfoText.Text = L("noWindows");
             return;
         }
@@ -359,7 +361,10 @@ public sealed partial class MainWindow : Window
         StatusText.Text = L("savedStatus");
         WindowsCountText.Text = groups.Count.ToString();
         TabsCountText.Text = state.Windows.Count.ToString();
-        LastSaveText.Text = state.SavedAt.ToString("HH:mm");
+        LastSaveText.Text = LastSavedFormatter.FormatLastSaved(state.SavedAt, DateTime.Now);
+        LastSaveText.SetValue(ToolTipService.ToolTipProperty, state.SavedAt == default
+            ? null
+            : state.SavedAt.ToString("g", CultureInfo.GetCultureInfo(LocalizationService.CurrentCode)));
 
         var lines = groups.Take(6).Select((group, index) =>
         {
