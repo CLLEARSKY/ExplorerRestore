@@ -119,11 +119,11 @@ public class ExplorerMonitorService
         };
 
         var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(_stateFilePath, json);
+        await AtomicFile.WriteAllTextAsync(_stateFilePath, json);
 
         // Сохраняем в историю
         var historyFile = Path.Combine(_historyFolder, $"{DateTime.Now:yyyyMMdd_HHmmss}.json");
-        await File.WriteAllTextAsync(historyFile, json);
+        await AtomicFile.WriteAllTextAsync(historyFile, json);
 
         CleanupHistory();
 
