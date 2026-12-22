@@ -101,12 +101,71 @@ public class ExplorerMonitorService
 
     private bool IsExcluded(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || _settings.ExcludedPaths == null)
+            return false;
+
+        var normalizedPath = NormalizePathForExclusion(path);
+        if (normalizedPath.Length == 0)
+            return false;
+
         foreach (var excl in _settings.ExcludedPaths)
         {
-            if (path.StartsWith(excl, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(excl))
+                continue;
+
+            var normalizedExcl = NormalizePathForExclusion(excl);
+            if (normalizedExcl.Length == 0)
+                continue;
+
+            if (string.Equals(normalizedPath, normalizedExcl, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // Drive roots keep a trailing slash, so C:\ matches C:\Windows but not D:\Windows.
+            var prefix = normalizedExcl.EndsWith('\\') ? normalizedExcl : normalizedExcl + "\\";
+            if (normalizedPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
+    }
+
+    internal static List<string> ParseExcludedPaths(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return new List<string>();
+
+        // WinUI multiline TextBox.Text uses bare \r for line breaks.
+        return text
+            .Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)
+            .Select(NormalizePathForExclusion)
+            .Where(path => path.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static string NormalizePathForExclusion(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        var normalized = path.Trim();
+        // Explorer "Copy as path" wraps the folder in double quotes.
+        if (normalized.Length >= 2 && normalized[0] == '"' && normalized[^1] == '"')
+            normalized = normalized[1..^1].Trim();
+        if (normalized.Length == 0)
+            return string.Empty;
+
+        normalized = normalized.Replace('/', '\\');
+        // Keep drive roots like C:\ even if the input was C:\\ or C:/.
+        if (normalized.Length >= 2 &&
+            char.IsLetter(normalized[0]) &&
+            normalized[1] == ':')
+        {
+            var rest = normalized[2..];
+            if (rest.Length > 0 && rest.All(ch => ch == '\\'))
+                return normalized[..2] + "\\";
+        }
+
+        return normalized.TrimEnd('\\');
     }
 
     public async Task SaveCurrentStateAsync()
@@ -220,24 +279,7 @@ public class ExplorerMonitorService
     {
         var expectedGroups = GetSavedFolderGroups(state);
         var openWindows = ExplorerWindowAutomation.GetOpenWindows();
-        var exactWindowHandles = new HashSet<IntPtr>();
-        foreach (var expectedGroup in expectedGroups)
-        {
-            var match = openWindows
-                .GroupBy(window => window.Hwnd)
-                .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
-                    FolderGroupMatches(
-                        expectedGroup.Select(NormalizeFolderPath).ToList(),
-                        group.Select(window => NormalizeFolderPath(window.Path)).ToList(),
-                        _settings.RestoreTabOrderAndWindowPosition));
-            if (match != null)
-                exactWindowHandles.Add(match.Key);
-        }
-
-        var staleHandles = openWindows.Select(window => window.Hwnd)
-            .Distinct()
-            .Where(hwnd => !exactWindowHandles.Contains(hwnd))
-            .ToHashSet();
+        var staleHandles = GetStaleWindowHandles(openWindows, expectedGroups);
         foreach (var hwnd in staleHandles)
         {
             if (!PostMessage(hwnd, WindowMessageClose, IntPtr.Zero, IntPtr.Zero))
@@ -441,14 +483,49 @@ public class ExplorerMonitorService
         }
     }
 
+    internal HashSet<IntPtr> GetStaleWindowHandles(
+        IReadOnlyList<ExplorerShellWindow> openWindows,
+        List<List<string>> expectedGroups)
+    {
+        var exactWindowHandles = new HashSet<IntPtr>();
+        foreach (var expectedGroup in expectedGroups)
+        {
+            var match = openWindows
+                .GroupBy(window => window.Hwnd)
+                .FirstOrDefault(group => !exactWindowHandles.Contains(group.Key) &&
+                    FolderGroupMatches(
+                        expectedGroup.Select(NormalizeFolderPath).ToList(),
+                        GetNonExcludedFolderPaths(group),
+                        _settings.RestoreTabOrderAndWindowPosition));
+            if (match != null)
+                exactWindowHandles.Add(match.Key);
+        }
+
+        return openWindows.Select(window => window.Hwnd)
+            .Distinct()
+            .Where(hwnd => !exactWindowHandles.Contains(hwnd) &&
+                !openWindows.Where(window => window.Hwnd == hwnd).All(window => IsExcluded(window.Path)))
+            .ToHashSet();
+    }
+
+    internal List<List<string>> GetActualFolderGroups(IReadOnlyList<ExplorerShellWindow> openWindows) =>
+        openWindows
+            .GroupBy(window => window.Hwnd)
+            .Select(GetNonExcludedFolderPaths)
+            .Where(group => group.Count > 0)
+            .ToList();
+
+    private List<string> GetNonExcludedFolderPaths(IEnumerable<ExplorerShellWindow> windows) =>
+        windows
+            .Where(window => !IsExcluded(window.Path))
+            .Select(window => NormalizeFolderPath(window.Path))
+            .ToList();
+
     private async Task<bool> WaitForSavedStructureAsync(List<List<string>> expectedGroups, bool preserveTabOrder)
     {
         for (var attempt = 0; attempt < 60; attempt++)
         {
-            var actualGroups = ExplorerWindowAutomation.GetOpenWindows()
-                .GroupBy(window => window.Hwnd)
-                .Select(group => group.Select(window => NormalizeFolderPath(window.Path)).ToList())
-                .ToList();
+            var actualGroups = GetActualFolderGroups(ExplorerWindowAutomation.GetOpenWindows());
             if (FolderGroupsMatch(expectedGroups, actualGroups, preserveTabOrder)) return true;
             await Task.Delay(250);
         }
@@ -456,7 +533,7 @@ public class ExplorerMonitorService
         return false;
     }
 
-    private static bool FolderGroupsMatch(List<List<string>> expected, List<List<string>> actual, bool preserveTabOrder)
+    internal static bool FolderGroupsMatch(List<List<string>> expected, List<List<string>> actual, bool preserveTabOrder)
     {
         if (expected.Count != actual.Count) return false;
         var unmatched = actual.ToList();
