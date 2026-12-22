@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _autoSaveTimer;
     private HotkeyManager? _hotkeyManager;
     private bool _isLoadingSettings;
+    private bool _isOperationInProgress;
 
     public MainWindow()
     {
@@ -227,14 +228,30 @@ public sealed partial class MainWindow : Window
         _hotkeyManager = new HotkeyManager(hwnd);
         _hotkeyManager.SaveRequested += async () =>
         {
-            await _monitor.SaveCurrentStateAsync();
-            UpdateStatusUI(_monitor.LastSavedState);
-            ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+            if (!TryBeginOperation()) return;
+            try
+            {
+                await _monitor.SaveCurrentStateAsync();
+                UpdateStatusUI(_monitor.LastSavedState);
+                ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+            }
+            finally
+            {
+                EndOperation();
+            }
         };
         _hotkeyManager.RestoreRequested += async () =>
         {
-            await _monitor.RestoreWindowsAsync();
-            ShowNotification(L("restoreComplete"));
+            if (!TryBeginOperation()) return;
+            try
+            {
+                await _monitor.RestoreWindowsAsync();
+                ShowNotification(L("restoreComplete"));
+            }
+            finally
+            {
+                EndOperation();
+            }
         };
         _hotkeyManager.Register();
     }
@@ -270,9 +287,17 @@ public sealed partial class MainWindow : Window
         var state = await _monitor.LoadLastStateAsync();
         if (state != null && state.Windows.Count > 0)
         {
-            await _monitor.RestoreWindowsAsync(state);
-            ShowNotification(LocalizationService.Format("autoRestored", state.Windows.Count));
-            Log("Auto-restored on startup");
+            if (!TryBeginOperation()) return;
+            try
+            {
+                await _monitor.RestoreWindowsAsync(state);
+                ShowNotification(LocalizationService.Format("autoRestored", state.Windows.Count));
+                Log("Auto-restored on startup");
+            }
+            finally
+            {
+                EndOperation();
+            }
         }
     }
 
@@ -289,17 +314,33 @@ public sealed partial class MainWindow : Window
         var saveCmd = new XamlUICommand { Label = L("saveNow") };
         saveCmd.ExecuteRequested += async (_, _) =>
         {
-            await _monitor.SaveCurrentStateAsync();
-            UpdateStatusUI(_monitor.LastSavedState);
-            ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+            if (!TryBeginOperation()) return;
+            try
+            {
+                await _monitor.SaveCurrentStateAsync();
+                UpdateStatusUI(_monitor.LastSavedState);
+                ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+            }
+            finally
+            {
+                EndOperation();
+            }
         };
         menu.Items.Add(new MenuFlyoutItem { Command = saveCmd, Text = L("saveNow") });
 
         var restoreCmd = new XamlUICommand { Label = L("restore") };
         restoreCmd.ExecuteRequested += async (_, _) =>
         {
-            await _monitor.RestoreWindowsAsync();
-            ShowNotification(L("restoreComplete"));
+            if (!TryBeginOperation()) return;
+            try
+            {
+                await _monitor.RestoreWindowsAsync();
+                ShowNotification(L("restoreComplete"));
+            }
+            finally
+            {
+                EndOperation();
+            }
         };
         menu.Items.Add(new MenuFlyoutItem { Command = restoreCmd, Text = L("restore") });
 
@@ -335,10 +376,39 @@ public sealed partial class MainWindow : Window
     private async Task AutoSaveAsync()
     {
         if (!_settings.AutoSaveEnabled) return;
-        await _monitor.SaveCurrentStateAsync();
-        UpdateStatusUI(_monitor.LastSavedState);
-        ShowNotification(LocalizationService.Format("autoSaved", _monitor.LastSavedState?.Windows.Count ?? 0));
-        Log("Auto-saved");
+        if (!TryBeginOperation()) return;
+        try
+        {
+            await _monitor.SaveCurrentStateAsync();
+            UpdateStatusUI(_monitor.LastSavedState);
+            ShowNotification(LocalizationService.Format("autoSaved", _monitor.LastSavedState?.Windows.Count ?? 0));
+            Log("Auto-saved");
+        }
+        finally
+        {
+            EndOperation();
+        }
+    }
+
+    private bool TryBeginOperation(Button? historyRestoreButton = null)
+    {
+        if (_isOperationInProgress) return false;
+
+        _isOperationInProgress = true;
+        SaveButton.IsEnabled = false;
+        RestoreButton.IsEnabled = false;
+        if (historyRestoreButton != null)
+            historyRestoreButton.IsEnabled = false;
+        return true;
+    }
+
+    private void EndOperation(Button? historyRestoreButton = null)
+    {
+        SaveButton.IsEnabled = true;
+        RestoreButton.IsEnabled = true;
+        if (historyRestoreButton != null)
+            historyRestoreButton.IsEnabled = true;
+        _isOperationInProgress = false;
     }
 
     private void UpdateStatusUI(SavedState? state)
@@ -553,7 +623,8 @@ public sealed partial class MainWindow : Window
 
     private async void RestoreHistory_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: SavedState state }) return;
+        if (sender is not Button { Tag: SavedState state } restoreButton) return;
+        if (_isOperationInProgress) return;
         var confirmation = new ContentDialog
         {
             Title = L("restoreConfirmTitle"),
@@ -564,6 +635,7 @@ public sealed partial class MainWindow : Window
             XamlRoot = Content.XamlRoot
         };
         if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+        if (!TryBeginOperation(restoreButton)) return;
 
         try
         {
@@ -581,6 +653,10 @@ public sealed partial class MainWindow : Window
                 XamlRoot = Content.XamlRoot
             };
             await errorDialog.ShowAsync();
+        }
+        finally
+        {
+            EndOperation(restoreButton);
         }
     }
 
@@ -618,15 +694,31 @@ public sealed partial class MainWindow : Window
 
     private async void SaveNow_Click(object sender, RoutedEventArgs e)
     {
-        await _monitor.SaveCurrentStateAsync();
-        UpdateStatusUI(_monitor.LastSavedState);
-        ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+        if (!TryBeginOperation()) return;
+        try
+        {
+            await _monitor.SaveCurrentStateAsync();
+            UpdateStatusUI(_monitor.LastSavedState);
+            ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+        }
+        finally
+        {
+            EndOperation();
+        }
     }
 
     private async void RestoreNow_Click(object sender, RoutedEventArgs e)
     {
-        await _monitor.RestoreWindowsAsync();
-        ShowNotification(L("restoreComplete"));
+        if (!TryBeginOperation()) return;
+        try
+        {
+            await _monitor.RestoreWindowsAsync();
+            ShowNotification(L("restoreComplete"));
+        }
+        finally
+        {
+            EndOperation();
+        }
     }
 
     private void ExitApp()
