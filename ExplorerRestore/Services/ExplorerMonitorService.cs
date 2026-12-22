@@ -32,13 +32,18 @@ public class ExplorerMonitorService
     private readonly AppSettings _settings;
 
     public ExplorerMonitorService(AppSettings settings)
+        : this(settings, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ExplorerRestore"))
+    {
+    }
+
+    internal ExplorerMonitorService(AppSettings settings, string dataFolder)
     {
         _settings = settings;
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var folder = Path.Combine(appData, "ExplorerRestore");
-        Directory.CreateDirectory(folder);
-        _stateFilePath = Path.Combine(folder, "state.json");
-        _historyFolder = Path.Combine(folder, "history");
+        Directory.CreateDirectory(dataFolder);
+        _stateFilePath = Path.Combine(dataFolder, "state.json");
+        _historyFolder = Path.Combine(dataFolder, "history");
         Directory.CreateDirectory(_historyFolder);
     }
 
@@ -131,15 +136,25 @@ public class ExplorerMonitorService
         Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
     }
 
-    private void CleanupHistory()
+    public void CleanupHistory()
     {
         try
         {
             var files = Directory.GetFiles(_historyFolder, "*.json")
-                .OrderByDescending(f => f)
+                .OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal)
                 .Skip(_settings.HistoryKeepCount)
                 .ToList();
-            foreach (var f in files) File.Delete(f);
+            foreach (var file in files)
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[ExplorerMonitor] History cleanup delete error: {ex.Message}");
+                }
+            }
         }
         catch { }
     }
@@ -149,7 +164,8 @@ public class ExplorerMonitorService
         var list = new List<SavedState>();
         try
         {
-            var files = Directory.GetFiles(_historyFolder, "*.json").OrderByDescending(f => f);
+            var files = Directory.GetFiles(_historyFolder, "*.json")
+                .OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal);
             foreach (var f in files)
             {
                 try

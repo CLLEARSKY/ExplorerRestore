@@ -195,6 +195,7 @@ public sealed partial class MainWindow : Window
         if (_isLoadingSettings || double.IsNaN(sender.Value)) return;
         _settings.HistoryKeepCount = Math.Max(1, (int)sender.Value);
         _settings.Save();
+        _monitor.CleanupHistory();
     }
 
     private void ExcludedPathsChanged(object sender, TextChangedEventArgs e)
