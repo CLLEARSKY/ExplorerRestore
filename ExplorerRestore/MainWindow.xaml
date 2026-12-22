@@ -164,7 +164,8 @@
                                         <TextBlock x:Name="GeneralNavigationLabel" Text="Общие"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Click="ShowNotificationsSettings_Click"
+                                <Button x:Name="NotificationsNavButton"
+                                        Click="ShowNotificationsSettings_Click"
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left"
                                         Height="44"
@@ -175,7 +176,8 @@
                                         <TextBlock x:Name="NotificationsNavigationLabel" Text="Уведомления"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Click="ShowHistory_Click"
+                                <Button x:Name="HistoryNavButton"
+                                        Click="ShowHistory_Click"
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left"
                                         Height="44"
@@ -189,7 +191,7 @@
                             </StackPanel>
                         </Border>
 
-                        <ScrollViewer Grid.Column="1" Padding="20">
+                        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Column="1" Padding="20">
                             <StackPanel Spacing="12">
                                 <StackPanel x:Name="GeneralSettingsPanel" Spacing="12">
                                     <TextBlock x:Name="GeneralTitle" Text="Общие" FontSize="17" FontWeight="SemiBold"/>

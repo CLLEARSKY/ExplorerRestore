@@ -379,9 +379,7 @@ public sealed partial class MainWindow : Window
 
     private void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
-        GeneralSettingsPanel.Visibility = Visibility.Visible;
-        NotificationsSettingsPanel.Visibility = Visibility.Collapsed;
-        HistoryPanel.Visibility = Visibility.Collapsed;
+        ShowSettingsSection(GeneralSettingsPanel, GeneralNavButton);
         SettingsOverlay.Visibility = Visibility.Visible;
     }
 
@@ -390,26 +388,46 @@ public sealed partial class MainWindow : Window
         SettingsOverlay.Visibility = Visibility.Collapsed;
     }
 
-    private void ShowGeneralSettings_Click(object sender, RoutedEventArgs e)
+    private void ShowGeneralSettings_Click(object sender, RoutedEventArgs e) =>
+        ShowSettingsSection(GeneralSettingsPanel, GeneralNavButton);
+
+    private void ShowNotificationsSettings_Click(object sender, RoutedEventArgs e) =>
+        ShowSettingsSection(NotificationsSettingsPanel, NotificationsNavButton);
+
+    private void ShowHistory_Click(object sender, RoutedEventArgs e) =>
+        ShowSettingsSection(HistoryPanel, HistoryNavButton);
+
+    private void ShowSettingsSection(StackPanel selectedPanel, Button selectedNavButton)
     {
-        GeneralSettingsPanel.Visibility = Visibility.Visible;
-        NotificationsSettingsPanel.Visibility = Visibility.Collapsed;
-        HistoryPanel.Visibility = Visibility.Collapsed;
+        GeneralSettingsPanel.Visibility = selectedPanel == GeneralSettingsPanel ? Visibility.Visible : Visibility.Collapsed;
+        NotificationsSettingsPanel.Visibility = selectedPanel == NotificationsSettingsPanel ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPanel.Visibility = selectedPanel == HistoryPanel ? Visibility.Visible : Visibility.Collapsed;
+
+        ApplySettingsNavButtonStyle(GeneralNavButton, selectedNavButton == GeneralNavButton);
+        ApplySettingsNavButtonStyle(NotificationsNavButton, selectedNavButton == NotificationsNavButton);
+        ApplySettingsNavButtonStyle(HistoryNavButton, selectedNavButton == HistoryNavButton);
+
+        SettingsScrollViewer.ChangeView(null, 0, null, true);
+
+        if (selectedPanel == HistoryPanel)
+            RefreshHistoryList();
     }
 
-    private void ShowNotificationsSettings_Click(object sender, RoutedEventArgs e)
+    private static void ApplySettingsNavButtonStyle(Button button, bool isActive)
     {
-        GeneralSettingsPanel.Visibility = Visibility.Collapsed;
-        NotificationsSettingsPanel.Visibility = Visibility.Visible;
-        HistoryPanel.Visibility = Visibility.Collapsed;
-    }
-
-    private void ShowHistory_Click(object sender, RoutedEventArgs e)
-    {
-        GeneralSettingsPanel.Visibility = Visibility.Collapsed;
-        NotificationsSettingsPanel.Visibility = Visibility.Collapsed;
-        HistoryPanel.Visibility = Visibility.Visible;
-        RefreshHistoryList();
+        if (isActive)
+        {
+            // Local Background/BorderThickness beat Style setters, so clear them first.
+            button.ClearValue(Control.BackgroundProperty);
+            button.ClearValue(Control.BorderThicknessProperty);
+            button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        }
+        else
+        {
+            button.ClearValue(FrameworkElement.StyleProperty);
+            button.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            button.BorderThickness = new Microsoft.UI.Xaml.Thickness(0);
+        }
     }
 
     private void RefreshHistoryList()
