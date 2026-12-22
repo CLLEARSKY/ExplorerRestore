@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _autoSaveTimer;
     private HotkeyManager? _hotkeyManager;
     private bool _isLoadingSettings;
+    private bool _deleteHistoryDialogOpen;
 
     public MainWindow()
     {
@@ -584,11 +585,36 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void DeleteHistory_Click(object sender, RoutedEventArgs e)
+    private async void DeleteHistory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: SavedState state }) return;
-        _monitor.DeleteHistory(state);
-        RefreshHistoryList();
+        if (_deleteHistoryDialogOpen || Content?.XamlRoot == null) return;
+
+        _deleteHistoryDialogOpen = true;
+        try
+        {
+            var confirmation = new ContentDialog
+            {
+                Title = L("deleteConfirmTitle"),
+                Content = LocalizationService.Format("deleteConfirmBody", state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss")),
+                PrimaryButtonText = L("delete"),
+                CloseButtonText = L("cancel"),
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = Content.XamlRoot
+            };
+            if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
+            _monitor.DeleteHistory(state);
+            RefreshHistoryList();
+        }
+        catch (Exception ex)
+        {
+            Log("History delete error: " + ex.Message);
+        }
+        finally
+        {
+            _deleteHistoryDialogOpen = false;
+        }
     }
 
     private void ShowMainWindow()
