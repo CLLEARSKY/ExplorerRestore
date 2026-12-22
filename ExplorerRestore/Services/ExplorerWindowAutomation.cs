@@ -25,6 +25,7 @@ internal static class ExplorerWindowAutomation
     private const uint KeyboardEventUnicode = 0x0004;
     private const uint SetWindowNoZOrder = 0x0004;
     private const uint SetWindowNoActivate = 0x0010;
+    private const uint MonitorDefaultToNearest = 2;
 
     public static List<ExplorerShellWindow> GetOpenWindows()
     {
@@ -144,10 +145,14 @@ internal static class ExplorerWindowAutomation
         if (!canMove && !placement.IsMaximized) return;
 
         ShowWindow(hwnd, RestoreWindow);
-        if (canMove &&
-            !SetWindowPos(hwnd, IntPtr.Zero, placement.Left, placement.Top,
-                placement.Width, placement.Height, SetWindowNoZOrder | SetWindowNoActivate))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not restore Explorer window position.");
+        if (canMove)
+        {
+            // Saved coords can land off-screen after a monitor or resolution change.
+            var target = ClampPlacementToVisibleMonitor(placement);
+            if (!SetWindowPos(hwnd, IntPtr.Zero, target.Left, target.Top,
+                    target.Width, target.Height, SetWindowNoZOrder | SetWindowNoActivate))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not restore Explorer window position.");
+        }
 
         if (placement.IsMaximized)
             ShowWindow(hwnd, MaximizeWindow);
@@ -177,6 +182,50 @@ internal static class ExplorerWindowAutomation
 
         placement = new ExplorerWindowPlacement(left, top, width, height, isMaximized);
         return true;
+    }
+
+    internal static ExplorerWindowPlacement ClampPlacementToWorkArea(
+        ExplorerWindowPlacement placement,
+        int workLeft,
+        int workTop,
+        int workRight,
+        int workBottom)
+    {
+        var workWidth = workRight - workLeft;
+        var workHeight = workBottom - workTop;
+        if (workWidth <= 0 || workHeight <= 0)
+            return placement;
+
+        var width = Math.Min(placement.Width, workWidth);
+        var height = Math.Min(placement.Height, workHeight);
+        var left = Math.Clamp(placement.Left, workLeft, workRight - width);
+        var top = Math.Clamp(placement.Top, workTop, workBottom - height);
+        return new ExplorerWindowPlacement(left, top, width, height, placement.IsMaximized);
+    }
+
+    private static ExplorerWindowPlacement ClampPlacementToVisibleMonitor(ExplorerWindowPlacement placement)
+    {
+        var rect = new NativeRect
+        {
+            Left = placement.Left,
+            Top = placement.Top,
+            Right = placement.Left + placement.Width,
+            Bottom = placement.Top + placement.Height
+        };
+        var monitor = MonitorFromRect(ref rect, MonitorDefaultToNearest);
+        if (monitor == IntPtr.Zero)
+            return placement;
+
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info))
+            return placement;
+
+        return ClampPlacementToWorkArea(
+            placement,
+            info.WorkArea.Left,
+            info.WorkArea.Top,
+            info.WorkArea.Right,
+            info.WorkArea.Bottom);
     }
 
     private static bool TryGetRestoredPlacement(IntPtr hwnd, out ExplorerWindowPlacement placement)
@@ -312,7 +361,7 @@ internal static class ExplorerWindowAutomation
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NativeRect
+    internal struct NativeRect
     {
         public int Left;
         public int Top;
@@ -338,6 +387,15 @@ internal static class ExplorerWindowAutomation
         public NativeRect NormalPosition;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MonitorInfo
+    {
+        public uint Size;
+        public NativeRect Monitor;
+        public NativeRect WorkArea;
+        public uint Flags;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
 
@@ -349,6 +407,12 @@ internal static class ExplorerWindowAutomation
 
     [DllImport("user32.dll")]
     private static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromRect(ref NativeRect rect, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
