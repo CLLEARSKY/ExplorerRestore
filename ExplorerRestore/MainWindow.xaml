@@ -12,7 +12,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid>
+    <Grid KeyDown="RootGrid_KeyDown">
         <tb:TaskbarIcon
             x:Name="TrayIcon"
             ToolTipText="Explorer Restore"
@@ -113,7 +113,9 @@
         <Grid x:Name="SettingsOverlay"
               Visibility="Collapsed"
               Background="#70000000"
-              Padding="24">
+              Padding="24"
+              IsTabStop="True"
+              PointerPressed="SettingsOverlay_PointerPressed">
             <Border HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Width="620"
