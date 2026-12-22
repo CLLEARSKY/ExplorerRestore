@@ -595,7 +595,7 @@ public sealed partial class MainWindow : Window
         RefreshHistoryList();
     }
 
-    private void ShowMainWindow()
+    internal void ShowMainWindow()
     {
         try
         {
@@ -645,6 +645,7 @@ public sealed partial class MainWindow : Window
         TrayIcon?.Dispose();
         Closed -= OnClosed;
         Close();
+        (Application.Current as App)?.ReleaseSingleInstance();
         Application.Current.Exit();
     }
 
