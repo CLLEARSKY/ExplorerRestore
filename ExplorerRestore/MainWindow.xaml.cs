@@ -361,12 +361,7 @@ public sealed partial class MainWindow : Window
         TabsCountText.Text = state.Windows.Count.ToString();
         LastSaveText.Text = state.SavedAt.ToString("HH:mm");
 
-        var lines = groups.Take(6).Select((group, index) =>
-        {
-            var tabs = group.OrderBy(window => window.TabIndex).Select(window => Path.GetFileName(window.Path)).Take(3);
-            return LocalizationService.Format("windowLine", index + 1, string.Join(", ", tabs));
-        });
-        SessionInfoText.Text = string.Join(Environment.NewLine, lines);
+        SessionInfoText.Text = SessionSummary.FormatSessionSummary(groups);
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
