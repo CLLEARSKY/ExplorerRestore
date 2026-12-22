@@ -335,7 +335,12 @@ public sealed partial class MainWindow : Window
     private async Task AutoSaveAsync()
     {
         if (!_settings.AutoSaveEnabled) return;
-        await _monitor.SaveCurrentStateAsync();
+        var saved = await _monitor.SaveCurrentStateAsync(skipIfUnchanged: true);
+        if (!saved)
+        {
+            Log("Auto-save skipped (no changes)");
+            return;
+        }
         UpdateStatusUI(_monitor.LastSavedState);
         ShowNotification(LocalizationService.Format("autoSaved", _monitor.LastSavedState?.Windows.Count ?? 0));
         Log("Auto-saved");
