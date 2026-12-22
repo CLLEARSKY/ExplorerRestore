@@ -91,24 +91,27 @@ internal static class LocalizationService
 
     public static void SetLanguage(string? code)
     {
-        var selectedCode = code;
-        if (string.IsNullOrWhiteSpace(selectedCode))
-        {
-            var systemLanguage = CultureInfo.CurrentUICulture.Name;
-            selectedCode = Languages.FirstOrDefault(language =>
-                language.Code.Equals(systemLanguage, StringComparison.OrdinalIgnoreCase) ||
-                language.Code.StartsWith(systemLanguage.Split('-')[0] + "-", StringComparison.OrdinalIgnoreCase))?.Code ?? "ru-RU";
-        }
+        var selectedCode = string.IsNullOrWhiteSpace(code)
+            ? CultureInfo.CurrentUICulture.Name
+            : code;
+        selectedCode = selectedCode.Trim().Replace('_', '-');
 
         _languageIndex = Array.FindIndex(Languages.ToArray(), language =>
             language.Code.Equals(selectedCode, StringComparison.OrdinalIgnoreCase));
         if (_languageIndex < 0)
         {
-            _languageIndex = 0;
-            selectedCode = Languages[0].Code;
+            var primary = selectedCode.Split('-')[0];
+            if (primary.Length > 0)
+            {
+                _languageIndex = Array.FindIndex(Languages.ToArray(), language =>
+                    language.Code.StartsWith(primary + "-", StringComparison.OrdinalIgnoreCase));
+            }
         }
 
-        CurrentCode = selectedCode!;
+        if (_languageIndex < 0)
+            _languageIndex = 0;
+
+        CurrentCode = Languages[_languageIndex].Code;
     }
 
     public static string Get(string key) =>
