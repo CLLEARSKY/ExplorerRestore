@@ -147,7 +147,14 @@ public class ExplorerMonitorService
         if (string.IsNullOrWhiteSpace(path))
             return string.Empty;
 
-        var normalized = path.Trim().Replace('/', '\\');
+        var normalized = path.Trim();
+        // Explorer "Copy as path" wraps the folder in double quotes.
+        if (normalized.Length >= 2 && normalized[0] == '"' && normalized[^1] == '"')
+            normalized = normalized[1..^1].Trim();
+        if (normalized.Length == 0)
+            return string.Empty;
+
+        normalized = normalized.Replace('/', '\\');
         // Keep drive roots like C:\ even if the input was C:\\ or C:/.
         if (normalized.Length >= 2 &&
             char.IsLetter(normalized[0]) &&
