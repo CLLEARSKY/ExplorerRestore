@@ -352,6 +352,7 @@ public sealed partial class MainWindow : Window
             TabsCountText.Text = "0";
             LastSaveText.Text = "—";
             SessionInfoText.Text = L("noWindows");
+            TrayIcon.ToolTipText = TrayToolTipFormatter.FormatEmpty();
             return;
         }
 
@@ -360,6 +361,7 @@ public sealed partial class MainWindow : Window
         WindowsCountText.Text = groups.Count.ToString();
         TabsCountText.Text = state.Windows.Count.ToString();
         LastSaveText.Text = state.SavedAt.ToString("HH:mm");
+        TrayIcon.ToolTipText = TrayToolTipFormatter.FormatSaved(groups.Count, state.Windows.Count, state.SavedAt, DateTime.Now);
 
         var lines = groups.Take(6).Select((group, index) =>
         {
