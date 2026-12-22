@@ -78,10 +78,13 @@ internal static class ExplorerWindowAutomation
 
     public static void StartWindow(string path)
     {
+        var arguments = BuildExplorerArguments(path);
+        if (arguments == null) return;
+
         Process.Start(new ProcessStartInfo
         {
             FileName = "explorer.exe",
-            Arguments = $"/n, \"{path}\"",
+            Arguments = arguments,
             UseShellExecute = true
         });
     }
@@ -102,6 +105,9 @@ internal static class ExplorerWindowAutomation
 
     public static async Task<bool> OpenTabAsync(IntPtr hwnd, string path)
     {
+        var expectedFolder = GetFolderPath(path);
+        if (string.IsNullOrWhiteSpace(expectedFolder)) return false;
+
         ShowWindow(hwnd, RestoreWindow);
         SetForegroundWindow(hwnd);
         await Task.Delay(150);
@@ -119,10 +125,9 @@ internal static class ExplorerWindowAutomation
         await Task.Delay(100);
         if (GetForegroundWindow() != hwnd) return false;
 
-        SendUnicodeText(path);
+        SendUnicodeText(expectedFolder);
         SendKeyboardKey(0x0D);
 
-        var expectedFolder = GetFolderPath(path);
         for (var attempt = 0; attempt < 60; attempt++)
         {
             if (GetOpenWindows().Any(window =>
@@ -148,10 +153,17 @@ internal static class ExplorerWindowAutomation
             ShowWindow(hwnd, MaximizeWindow);
     }
 
-    private static string GetFolderPath(string path) =>
+    internal static string GetFolderPath(string path) =>
         File.Exists(path) && !Directory.Exists(path)
             ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
             : path;
+
+    internal static string? BuildExplorerArguments(string path)
+    {
+        var folderPath = GetFolderPath(path);
+        if (string.IsNullOrWhiteSpace(folderPath)) return null;
+        return $"/n, \"{folderPath}\"";
+    }
 
     private static bool PathsEqual(string first, string second)
     {

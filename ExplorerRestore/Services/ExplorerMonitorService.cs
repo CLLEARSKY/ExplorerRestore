@@ -191,12 +191,7 @@ public class ExplorerMonitorService
         if (!Directory.Exists(path) && !File.Exists(path)) return;
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = $"/n, \"{path}\"",
-                UseShellExecute = true
-            });
+            ExplorerWindowAutomation.StartWindow(path);
         }
         catch (Exception ex)
         {
@@ -351,7 +346,7 @@ public class ExplorerMonitorService
                         continue;
                     }
 
-                    openWindows.Add(new ExplorerShellWindow(hwnd, GetFolderPath(pendingPaths[0]), Path.GetFileName(pendingPaths[0])));
+                    openWindows.Add(new ExplorerShellWindow(hwnd, ExplorerWindowAutomation.GetFolderPath(pendingPaths[0]), Path.GetFileName(pendingPaths[0])));
                     pendingPaths.RemoveAt(0);
                 }
 
@@ -381,7 +376,7 @@ public class ExplorerMonitorService
                 {
                     if (!await ExplorerWindowAutomation.OpenTabAsync(hwnd, pendingPaths[nextPathIndex]))
                         break;
-                    openWindows.Add(new ExplorerShellWindow(hwnd, GetFolderPath(pendingPaths[nextPathIndex]), Path.GetFileName(pendingPaths[nextPathIndex])));
+                    openWindows.Add(new ExplorerShellWindow(hwnd, ExplorerWindowAutomation.GetFolderPath(pendingPaths[nextPathIndex]), Path.GetFileName(pendingPaths[nextPathIndex])));
                 }
 
                 if (nextPathIndex < pendingPaths.Count)
@@ -396,11 +391,6 @@ public class ExplorerMonitorService
             }
         }
     }
-
-    private static string GetFolderPath(string path) =>
-        File.Exists(path) && !Directory.Exists(path)
-            ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
-            : path;
 
     private List<List<string>> GetSavedFolderGroups(SavedState state) => GetStateWindowGroups(state)
         .Select(group =>
@@ -430,7 +420,7 @@ public class ExplorerMonitorService
 
     private static string NormalizeFolderPath(string path)
     {
-        var folderPath = GetFolderPath(path);
+        var folderPath = ExplorerWindowAutomation.GetFolderPath(path);
         try
         {
             return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
