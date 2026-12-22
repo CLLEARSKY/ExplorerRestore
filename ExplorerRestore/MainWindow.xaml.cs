@@ -165,27 +165,54 @@ public sealed partial class MainWindow : Window
     {
         if (_isLoadingSettings) return;
 
-        _settings.AutoSaveEnabled = AutoSaveToggle.IsOn;
-        _settings.AutoRestoreOnStartup = AutoRestoreToggle.IsOn;
-        _settings.RestoreTabOrderAndWindowPosition = RestoreLayoutToggle.IsOn;
-        _settings.StartWithWindows = StartWithWindowsToggle.IsOn;
-        _settings.ShowNotifications = NotificationsToggle.IsOn;
-        _settings.HotkeysEnabled = HotkeysToggle.IsOn;
+        var autoSaveEnabled = AutoSaveToggle.IsOn;
+        var autoRestoreOnStartup = AutoRestoreToggle.IsOn;
+        var restoreLayout = RestoreLayoutToggle.IsOn;
+        var startWithWindows = StartWithWindowsToggle.IsOn;
+        var showNotifications = NotificationsToggle.IsOn;
+        var hotkeysEnabled = HotkeysToggle.IsOn;
+
+        var autoSaveChanged = _settings.AutoSaveEnabled != autoSaveEnabled;
+        var startWithWindowsChanged = _settings.StartWithWindows != startWithWindows;
+        var hotkeysChanged = _settings.HotkeysEnabled != hotkeysEnabled;
+
+        if (!autoSaveChanged
+            && _settings.AutoRestoreOnStartup == autoRestoreOnStartup
+            && _settings.RestoreTabOrderAndWindowPosition == restoreLayout
+            && !startWithWindowsChanged
+            && _settings.ShowNotifications == showNotifications
+            && !hotkeysChanged)
+            return;
+
+        _settings.AutoSaveEnabled = autoSaveEnabled;
+        _settings.AutoRestoreOnStartup = autoRestoreOnStartup;
+        _settings.RestoreTabOrderAndWindowPosition = restoreLayout;
+        _settings.StartWithWindows = startWithWindows;
+        _settings.ShowNotifications = showNotifications;
+        _settings.HotkeysEnabled = hotkeysEnabled;
         _settings.Save();
 
-        if (_settings.AutoSaveEnabled)
-            _autoSaveTimer.Start();
-        else
-            _autoSaveTimer.Stop();
+        if (autoSaveChanged)
+        {
+            if (_settings.AutoSaveEnabled)
+                _autoSaveTimer.Start();
+            else
+                _autoSaveTimer.Stop();
+        }
 
-        UpdateStartWithWindows();
-        SetupHotkeys();
+        if (startWithWindowsChanged)
+            UpdateStartWithWindows();
+
+        if (hotkeysChanged)
+            SetupHotkeys();
     }
 
     private void AutoSaveIntervalChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (_isLoadingSettings || double.IsNaN(sender.Value)) return;
-        _settings.AutoSaveIntervalMinutes = Math.Max(1, (int)sender.Value);
+        var minutes = Math.Max(1, (int)sender.Value);
+        if (minutes == _settings.AutoSaveIntervalMinutes) return;
+        _settings.AutoSaveIntervalMinutes = minutes;
         _autoSaveTimer.Interval = TimeSpan.FromMinutes(_settings.AutoSaveIntervalMinutes);
         _settings.Save();
     }
@@ -193,7 +220,9 @@ public sealed partial class MainWindow : Window
     private void HistoryKeepChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (_isLoadingSettings || double.IsNaN(sender.Value)) return;
-        _settings.HistoryKeepCount = Math.Max(1, (int)sender.Value);
+        var count = Math.Max(1, (int)sender.Value);
+        if (count == _settings.HistoryKeepCount) return;
+        _settings.HistoryKeepCount = count;
         _settings.Save();
     }
 
