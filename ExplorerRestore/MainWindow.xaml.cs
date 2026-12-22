@@ -10,6 +10,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Windows.System;
 
 namespace ExplorerRestore;
 
@@ -383,11 +384,27 @@ public sealed partial class MainWindow : Window
         NotificationsSettingsPanel.Visibility = Visibility.Collapsed;
         HistoryPanel.Visibility = Visibility.Collapsed;
         SettingsOverlay.Visibility = Visibility.Visible;
+        SettingsOverlay.Focus(FocusState.Programmatic);
     }
 
     private void CloseSettings_Click(object sender, RoutedEventArgs e)
     {
         SettingsOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (!e.Handled && e.Key == VirtualKey.Escape && SettingsOverlay.Visibility == Visibility.Visible)
+        {
+            SettingsOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
+    }
+
+    private void SettingsOverlay_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, SettingsOverlay))
+            SettingsOverlay.Visibility = Visibility.Collapsed;
     }
 
     private void ShowGeneralSettings_Click(object sender, RoutedEventArgs e)
