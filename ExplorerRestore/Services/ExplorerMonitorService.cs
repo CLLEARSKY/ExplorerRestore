@@ -109,9 +109,12 @@ public class ExplorerMonitorService
         return false;
     }
 
-    public async Task SaveCurrentStateAsync()
+    public async Task<bool> SaveCurrentStateAsync(bool skipIfUnchanged = false)
     {
         var windows = GetOpenExplorerWindows();
+        if (skipIfUnchanged && AreSnapshotsEquivalent(LastSavedState, windows))
+            return false;
+
         var state = new SavedState
         {
             SavedAt = DateTime.Now,
@@ -129,6 +132,7 @@ public class ExplorerMonitorService
 
         LastSavedState = state;
         Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
+        return true;
     }
 
     private void CleanupHistory()
@@ -427,6 +431,65 @@ public class ExplorerMonitorService
         .GroupBy(item => item.GroupKey)
         .Select(group => group.Select(item => item.Window).ToList())
         .ToList();
+
+    internal static bool AreSnapshotsEquivalent(SavedState? previous, IReadOnlyList<ExplorerWindowInfo> current)
+    {
+        if (previous == null || previous.Windows.Count != current.Count)
+            return false;
+
+        var previousGroups = GetStateWindowGroups(previous);
+        var currentGroups = GetStateWindowGroups(new SavedState { Windows = current as List<ExplorerWindowInfo> ?? current.ToList() });
+        if (previousGroups.Count != currentGroups.Count)
+            return false;
+
+        var unmatched = currentGroups.ToList();
+        foreach (var previousGroup in previousGroups)
+        {
+            var matchIndex = unmatched.FindIndex(group => WindowGroupsEquivalent(previousGroup, group));
+            if (matchIndex < 0) return false;
+            unmatched.RemoveAt(matchIndex);
+        }
+
+        return true;
+    }
+
+    private static bool WindowGroupsEquivalent(List<ExplorerWindowInfo> left, List<ExplorerWindowInfo> right)
+    {
+        if (left.Count != right.Count) return false;
+
+        var leftTabs = left.OrderBy(item => item.TabIndex).ToList();
+        var rightTabs = right.OrderBy(item => item.TabIndex).ToList();
+        var leftWindow = leftTabs[0];
+        var rightWindow = rightTabs[0];
+        if (leftWindow.WindowLeft != rightWindow.WindowLeft ||
+            leftWindow.WindowTop != rightWindow.WindowTop ||
+            leftWindow.WindowWidth != rightWindow.WindowWidth ||
+            leftWindow.WindowHeight != rightWindow.WindowHeight ||
+            leftWindow.IsMaximized != rightWindow.IsMaximized)
+            return false;
+
+        for (var i = 0; i < leftTabs.Count; i++)
+        {
+            if (!string.Equals(
+                    NormalizeSnapshotPath(leftTabs[i].Path),
+                    NormalizeSnapshotPath(rightTabs[i].Path),
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static string NormalizeSnapshotPath(string path)
+    {
+        var normalized = NormalizeFolderPath(path);
+        // Path.TrimEndingDirectorySeparator only strips the OS separator, so also drop a trailing slash of either kind.
+        if (normalized.Length > 1 &&
+            (normalized[^1] == '\\' || normalized[^1] == '/') &&
+            !(normalized.Length == 3 && normalized[1] == ':'))
+            normalized = normalized[..^1];
+        return normalized;
+    }
 
     private static string NormalizeFolderPath(string path)
     {
