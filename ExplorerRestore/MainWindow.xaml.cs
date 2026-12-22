@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _autoSaveTimer;
     private HotkeyManager? _hotkeyManager;
     private bool _isLoadingSettings;
+    private bool _isExiting;
 
     public MainWindow()
     {
@@ -371,6 +372,9 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        if (_isExiting)
+            return;
+
         args.Handled = true;
         HideWindow();
     }
@@ -591,7 +595,7 @@ public sealed partial class MainWindow : Window
         RefreshHistoryList();
     }
 
-    private void ShowMainWindow()
+    internal void ShowMainWindow()
     {
         try
         {
@@ -631,9 +635,17 @@ public sealed partial class MainWindow : Window
 
     private void ExitApp()
     {
+        if (_isExiting)
+            return;
+
+        _isExiting = true;
         _autoSaveTimer.Stop();
         _hotkeyManager?.Dispose();
+        _hotkeyManager = null;
         TrayIcon?.Dispose();
+        Closed -= OnClosed;
+        Close();
+        (Application.Current as App)?.ReleaseSingleInstance();
         Application.Current.Exit();
     }
 

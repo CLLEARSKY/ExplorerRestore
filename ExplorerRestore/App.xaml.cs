@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml;
+﻿using ExplorerRestore.Services;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -22,6 +23,7 @@ namespace ExplorerRestore
     public partial class App : Application
     {
         private Window? _window;
+        private SingleInstanceGuard? _instanceGuard;
 
         /// <summary>
         /// Initializes the singleton application object.  This is the first line of authored code
@@ -38,8 +40,27 @@ namespace ExplorerRestore
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _window = new MainWindow();
-            _window.Activate();
+            _instanceGuard = SingleInstanceGuard.Acquire();
+            if (!_instanceGuard.IsFirstInstance)
+            {
+                _instanceGuard.SignalActivate();
+                ReleaseSingleInstance();
+                Exit();
+                return;
+            }
+
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => ReleaseSingleInstance();
+
+            var window = new MainWindow();
+            _window = window;
+            _instanceGuard.StartListening(() => window.DispatcherQueue.TryEnqueue(window.ShowMainWindow));
+            window.Activate();
+        }
+
+        internal void ReleaseSingleInstance()
+        {
+            _instanceGuard?.Dispose();
+            _instanceGuard = null;
         }
     }
 }
