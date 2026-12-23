@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
         ExcludedTitle.Text = L("excluded");
         ExcludedPathsTextBox.Header = L("onePathPerLine");
         SaveSettingsButton.Content = L("saveSettings");
+        OpenDataFolderButton.Content = L("openDataFolder");
         NotificationsTitle.Text = L("notifications");
         NotificationsToggle.Header = L("trayNotifications");
         NotificationsDescription.Text = L("notificationsDescription");
@@ -215,6 +216,27 @@ public sealed partial class MainWindow : Window
         _settings.Save();
         ShowNotification(L("settingsSaved"));
     }
+
+    private void OpenDataFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folder = AppSettings.DataFolder;
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{folder}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log("Open data folder error: " + ex.Message);
+            ShowNotification(L("openDataFolderError"));
+        }
+    }
+
     private void SetupHotkeys()
     {
         _hotkeyManager?.Dispose();

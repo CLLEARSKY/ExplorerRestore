@@ -27,9 +27,11 @@ public class AppSettings
         Path.GetTempPath().TrimEnd('\\')
     };
 
-    private static readonly string SettingsPath = Path.Combine(
+    internal static string DataFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ExplorerRestore", "settings.json");
+        "ExplorerRestore");
+
+    private static readonly string SettingsPath = Path.Combine(DataFolder, "settings.json");
 
     public static AppSettings Load()
     {
