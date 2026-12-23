@@ -245,7 +245,11 @@
                                     <TextBlock x:Name="HistoryTitle" Text="История сохранений" FontSize="17" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="HistoryDescription" Text="Выберите сохранение для просмотра или восстановления."
                                                FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
-                                    <StackPanel x:Name="HistoryList" Spacing="8"/> 
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="ExportSessionButton" Content="Экспорт сессии" Click="ExportSession_Click"/>
+                                        <Button x:Name="ImportSessionButton" Content="Импорт сессии" Click="ImportSession_Click"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="HistoryList" Spacing="8"/>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
