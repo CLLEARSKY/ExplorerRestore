@@ -186,6 +186,41 @@ public class ExplorerMonitorService
         }
     }
 
+    public (int DeletedCount, int FailedCount) ClearHistory()
+    {
+        var deleted = 0;
+        var failed = 0;
+        if (!Directory.Exists(_historyFolder))
+            return (0, 0);
+
+        string[] files;
+        try
+        {
+            files = Directory.GetFiles(_historyFolder, "*.json");
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] History clear error: {ex.Message}");
+            return (0, 1);
+        }
+
+        foreach (var file in files)
+        {
+            try
+            {
+                File.Delete(file);
+                deleted++;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Debug.WriteLine($"[ExplorerMonitor] History clear error for '{file}': {ex.Message}");
+            }
+        }
+
+        return (deleted, failed);
+    }
+
     public void RestoreWindow(string path)
     {
         if (!Directory.Exists(path) && !File.Exists(path)) return;

@@ -242,7 +242,14 @@
                                 </StackPanel>
 
                                 <StackPanel x:Name="HistoryPanel" Spacing="12" Visibility="Collapsed">
-                                    <TextBlock x:Name="HistoryTitle" Text="История сохранений" FontSize="17" FontWeight="SemiBold"/>
+                                    <Grid>
+                                        <TextBlock x:Name="HistoryTitle" Text="История сохранений" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <Button x:Name="ClearHistoryButton"
+                                                Content="Очистить историю"
+                                                HorizontalAlignment="Right"
+                                                Click="ClearHistory_Click"
+                                                IsEnabled="False"/>
+                                    </Grid>
                                     <TextBlock x:Name="HistoryDescription" Text="Выберите сохранение для просмотра или восстановления."
                                                FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
                                     <StackPanel x:Name="HistoryList" Spacing="8"/> 
