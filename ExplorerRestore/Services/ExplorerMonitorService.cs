@@ -284,9 +284,7 @@ public class ExplorerMonitorService
                 if (string.IsNullOrWhiteSpace(path)) continue;
                 try
                 {
-                    if (!Directory.Exists(path) && !File.Exists(path))
-                        Directory.CreateDirectory(path);
-                    if (Directory.Exists(path) || File.Exists(path))
+                    if (TryPrepareSavedPath(path, _settings.CreateMissingFoldersOnRestore))
                         paths.Add(path);
                 }
                 catch (Exception ex)
@@ -397,6 +395,23 @@ public class ExplorerMonitorService
         }
     }
 
+    internal static bool TryPrepareSavedPath(string path, bool createMissingFoldersOnRestore)
+    {
+        if (Directory.Exists(path) || File.Exists(path))
+            return true;
+        if (!createMissingFoldersOnRestore)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] Skipping missing saved path '{path}'.");
+            return false;
+        }
+
+        Directory.CreateDirectory(path);
+        return Directory.Exists(path) || File.Exists(path);
+    }
+
+    internal static string GetMissingPathPreviewStatusKey(bool createMissingFoldersOnRestore) =>
+        createMissingFoldersOnRestore ? "willCreate" : "willSkip";
+
     private static string GetFolderPath(string path) =>
         File.Exists(path) && !Directory.Exists(path)
             ? Path.GetDirectoryName(Path.GetFullPath(path)) ?? path
@@ -408,10 +423,13 @@ public class ExplorerMonitorService
             IEnumerable<ExplorerWindowInfo> tabs = _settings.RestoreTabOrderAndWindowPosition
                 ? group.OrderBy(item => item.TabIndex)
                 : group;
-            return tabs.Select(item => NormalizeFolderPath(item.Path))
-                .Where(path => !string.IsNullOrWhiteSpace(path))
+            return tabs
+                .Where(item => !string.IsNullOrWhiteSpace(item.Path) &&
+                    (_settings.CreateMissingFoldersOnRestore || Directory.Exists(item.Path) || File.Exists(item.Path)))
+                .Select(item => NormalizeFolderPath(item.Path))
                 .ToList();
         })
+        .Where(group => group.Count > 0)
         .ToList();
 
     internal static List<List<ExplorerWindowInfo>> GetStateWindowGroups(SavedState state) => state.Windows

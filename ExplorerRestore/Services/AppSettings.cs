@@ -11,6 +11,8 @@ public class AppSettings
 
     public bool RestoreTabOrderAndWindowPosition { get; set; } = true;
 
+    public bool CreateMissingFoldersOnRestore { get; set; } = true;
+
     public string Language { get; set; } = string.Empty;
 
     public bool StartWithWindows { get; set; } = false;
