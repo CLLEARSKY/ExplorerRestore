@@ -439,11 +439,30 @@ public sealed partial class MainWindow : Window
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var info = new StackPanel();
-            info.Children.Add(new TextBlock
+            var timestamp = state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss");
+            if (!string.IsNullOrWhiteSpace(state.Label))
             {
-                Text = state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss"),
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-            });
+                info.Children.Add(new TextBlock
+                {
+                    Text = state.Label,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                info.Children.Add(new TextBlock
+                {
+                    Text = timestamp,
+                    Opacity = 0.65,
+                    FontSize = 12
+                });
+            }
+            else
+            {
+                info.Children.Add(new TextBlock
+                {
+                    Text = timestamp,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+                });
+            }
             info.Children.Add(new TextBlock
             {
                 Text = LocalizationService.Format("windowTabs", ExplorerMonitorService.GetStateWindowGroups(state).Count, state.Windows.Count),
@@ -482,9 +501,12 @@ public sealed partial class MainWindow : Window
             };
             var restore = new Button { Content = L("restoreThis"), Tag = state };
             restore.Click += RestoreHistory_Click;
+            var rename = new Button { Content = L("rename"), Tag = state };
+            rename.Click += RenameHistory_Click;
             var delete = new Button { Content = L("delete"), Tag = state };
             delete.Click += DeleteHistory_Click;
             actions.Children.Add(restore);
+            actions.Children.Add(rename);
             actions.Children.Add(delete);
             Grid.SetColumn(actions, 1);
             grid.Children.Add(actions);
@@ -582,6 +604,31 @@ public sealed partial class MainWindow : Window
             };
             await errorDialog.ShowAsync();
         }
+    }
+
+    private async void RenameHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: SavedState state }) return;
+
+        var textBox = new TextBox
+        {
+            Text = state.Label ?? "",
+            PlaceholderText = L("renamePlaceholder"),
+            MaxLength = ExplorerMonitorService.MaxHistoryLabelLength
+        };
+        var dialog = new ContentDialog
+        {
+            Title = L("renameTitle"),
+            Content = textBox,
+            PrimaryButtonText = L("save"),
+            CloseButtonText = L("cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Content.XamlRoot
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        _monitor.RenameHistory(state, textBox.Text);
+        RefreshHistoryList();
     }
 
     private void DeleteHistory_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ExplorerRestore.Services;
 
@@ -22,6 +23,9 @@ public class ExplorerWindowInfo
 public class SavedState
 {
     public DateTime SavedAt { get; set; }
+    public string? Label { get; set; }
+    [JsonIgnore]
+    public string? FilePath { get; set; }
     public List<ExplorerWindowInfo> Windows { get; set; } = new();
 }
 
@@ -30,6 +34,8 @@ public class ExplorerMonitorService
     private readonly string _stateFilePath;
     private readonly string _historyFolder;
     private readonly AppSettings _settings;
+
+    internal const int MaxHistoryLabelLength = 100;
 
     public ExplorerMonitorService(AppSettings settings)
     {
@@ -40,6 +46,14 @@ public class ExplorerMonitorService
         _stateFilePath = Path.Combine(folder, "state.json");
         _historyFolder = Path.Combine(folder, "history");
         Directory.CreateDirectory(_historyFolder);
+    }
+
+    internal ExplorerMonitorService(AppSettings settings, string historyFolder)
+    {
+        _settings = settings;
+        _historyFolder = historyFolder;
+        Directory.CreateDirectory(_historyFolder);
+        _stateFilePath = Path.Combine(historyFolder, "state.json");
     }
 
     public SavedState? LastSavedState { get; private set; }
@@ -156,13 +170,82 @@ public class ExplorerMonitorService
                 {
                     var json = File.ReadAllText(f);
                     var state = JsonSerializer.Deserialize<SavedState>(json);
-                    if (state != null) list.Add(state);
+                    if (state != null)
+                    {
+                        state.FilePath = f;
+                        list.Add(state);
+                    }
                 }
                 catch { }
             }
         }
         catch { }
         return list;
+    }
+
+    public bool RenameHistory(SavedState state, string? label)
+    {
+        try
+        {
+            var path = FindHistoryFile(state);
+            if (path == null) return false;
+
+            SavedState? loaded;
+            try
+            {
+                loaded = JsonSerializer.Deserialize<SavedState>(File.ReadAllText(path));
+            }
+            catch
+            {
+                return false;
+            }
+            if (loaded == null) return false;
+
+            var normalized = NormalizeHistoryLabel(label);
+            loaded.Label = normalized;
+            File.WriteAllText(path, JsonSerializer.Serialize(loaded, new JsonSerializerOptions { WriteIndented = true }));
+
+            state.Label = normalized;
+            state.FilePath = path;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[ExplorerMonitor] History rename error: {ex.Message}");
+            return false;
+        }
+    }
+
+    internal static string? NormalizeHistoryLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var trimmed = label.Trim();
+        if (trimmed.Length > MaxHistoryLabelLength)
+            trimmed = trimmed[..MaxHistoryLabelLength].TrimEnd();
+        return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
+    }
+
+    private string? FindHistoryFile(SavedState state)
+    {
+        if (!string.IsNullOrWhiteSpace(state.FilePath) && File.Exists(state.FilePath))
+            return state.FilePath;
+
+        try
+        {
+            foreach (var file in Directory.GetFiles(_historyFolder, "*.json"))
+            {
+                try
+                {
+                    var candidate = JsonSerializer.Deserialize<SavedState>(File.ReadAllText(file));
+                    if (candidate != null && candidate.SavedAt == state.SavedAt)
+                        return file;
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        return null;
     }
 
     public void DeleteHistory(SavedState state)
