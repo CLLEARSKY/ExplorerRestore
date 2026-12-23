@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly ExplorerMonitorService _monitor;
     private readonly DispatcherTimer _autoSaveTimer;
     private HotkeyManager? _hotkeyManager;
+    private ToggleMenuFlyoutItem? _autoSaveTrayItem;
     private bool _isLoadingSettings;
 
     public MainWindow()
@@ -178,6 +179,9 @@ public sealed partial class MainWindow : Window
         else
             _autoSaveTimer.Stop();
 
+        if (_autoSaveTrayItem != null)
+            _autoSaveTrayItem.IsChecked = _settings.AutoSaveEnabled;
+
         UpdateStartWithWindows();
         SetupHotkeys();
     }
@@ -303,6 +307,14 @@ public sealed partial class MainWindow : Window
         };
         menu.Items.Add(new MenuFlyoutItem { Command = restoreCmd, Text = L("restore") });
 
+        _autoSaveTrayItem = new ToggleMenuFlyoutItem
+        {
+            Text = L("autoSave"),
+            IsChecked = _settings.AutoSaveEnabled
+        };
+        _autoSaveTrayItem.Click += AutoSaveTray_Click;
+        menu.Items.Add(_autoSaveTrayItem);
+
         menu.Items.Add(new MenuFlyoutSeparator());
 
         var exitCmd = new XamlUICommand { Label = L("exit") };
@@ -314,6 +326,30 @@ public sealed partial class MainWindow : Window
         var leftClickCmd = new XamlUICommand();
         leftClickCmd.ExecuteRequested += (_, _) => ShowMainWindow();
         TrayIcon.LeftClickCommand = leftClickCmd;
+    }
+
+    private void AutoSaveTray_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleMenuFlyoutItem item) return;
+
+        _settings.AutoSaveEnabled = item.IsChecked;
+        if (_settings.AutoSaveEnabled)
+            _autoSaveTimer.Start();
+        else
+            _autoSaveTimer.Stop();
+        _settings.Save();
+
+        _isLoadingSettings = true;
+        try
+        {
+            AutoSaveToggle.IsOn = _settings.AutoSaveEnabled;
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+
+        ShowNotification(L(_settings.AutoSaveEnabled ? "autoSaveEnabled" : "autoSavePaused"));
     }
 
     private void ShowNotification(string message)
