@@ -229,6 +229,7 @@ public sealed partial class MainWindow : Window
         {
             await _monitor.SaveCurrentStateAsync();
             UpdateStatusUI(_monitor.LastSavedState);
+            SetupTrayMenu();
             ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
         };
         _hotkeyManager.RestoreRequested += async () =>
@@ -291,6 +292,7 @@ public sealed partial class MainWindow : Window
         {
             await _monitor.SaveCurrentStateAsync();
             UpdateStatusUI(_monitor.LastSavedState);
+            SetupTrayMenu();
             ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
         };
         menu.Items.Add(new MenuFlyoutItem { Command = saveCmd, Text = L("saveNow") });
@@ -302,6 +304,23 @@ public sealed partial class MainWindow : Window
             ShowNotification(L("restoreComplete"));
         };
         menu.Items.Add(new MenuFlyoutItem { Command = restoreCmd, Text = L("restore") });
+
+        var recentHistory = new MenuFlyoutSubItem { Text = L("recentHistory") };
+        var snapshots = RecentHistoryMenu.SelectRecent(_monitor.GetHistory());
+        if (snapshots.Count == 0)
+        {
+            recentHistory.Items.Add(new MenuFlyoutItem { Text = L("noHistory"), IsEnabled = false });
+        }
+        else
+        {
+            foreach (var state in snapshots)
+            {
+                var item = new MenuFlyoutItem { Text = RecentHistoryMenu.FormatLabel(state), Tag = state };
+                item.Click += RestoreRecentHistory_Click;
+                recentHistory.Items.Add(item);
+            }
+        }
+        menu.Items.Add(recentHistory);
 
         menu.Items.Add(new MenuFlyoutSeparator());
 
@@ -337,6 +356,7 @@ public sealed partial class MainWindow : Window
         if (!_settings.AutoSaveEnabled) return;
         await _monitor.SaveCurrentStateAsync();
         UpdateStatusUI(_monitor.LastSavedState);
+        SetupTrayMenu();
         ShowNotification(LocalizationService.Format("autoSaved", _monitor.LastSavedState?.Windows.Count ?? 0));
         Log("Auto-saved");
     }
@@ -589,6 +609,7 @@ public sealed partial class MainWindow : Window
         if (sender is not Button { Tag: SavedState state }) return;
         _monitor.DeleteHistory(state);
         RefreshHistoryList();
+        SetupTrayMenu();
     }
 
     private void ShowMainWindow()
@@ -620,7 +641,23 @@ public sealed partial class MainWindow : Window
     {
         await _monitor.SaveCurrentStateAsync();
         UpdateStatusUI(_monitor.LastSavedState);
+        SetupTrayMenu();
         ShowNotification(LocalizationService.Format("saved", _monitor.LastSavedState?.Windows.Count ?? 0));
+    }
+
+    private async void RestoreRecentHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: SavedState state }) return;
+        try
+        {
+            await _monitor.RestoreWindowsAsync(state);
+            ShowNotification(L("restoreComplete"));
+        }
+        catch (Exception ex)
+        {
+            Log("Recent history restore error: " + ex.Message);
+            ShowNotification(L("historyRestoreError"));
+        }
     }
 
     private async void RestoreNow_Click(object sender, RoutedEventArgs e)
