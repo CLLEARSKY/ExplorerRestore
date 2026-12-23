@@ -439,9 +439,10 @@ public sealed partial class MainWindow : Window
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var info = new StackPanel();
+            var timestamp = state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss");
             info.Children.Add(new TextBlock
             {
-                Text = state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss"),
+                Text = state.IsPinned ? timestamp + " · " + L("pinned") : timestamp,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
             });
             info.Children.Add(new TextBlock
@@ -480,10 +481,13 @@ public sealed partial class MainWindow : Window
                 Spacing = 8,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            var pin = new Button { Content = state.IsPinned ? L("unpin") : L("pin"), Tag = state };
+            pin.Click += PinHistory_Click;
             var restore = new Button { Content = L("restoreThis"), Tag = state };
             restore.Click += RestoreHistory_Click;
             var delete = new Button { Content = L("delete"), Tag = state };
             delete.Click += DeleteHistory_Click;
+            actions.Children.Add(pin);
             actions.Children.Add(restore);
             actions.Children.Add(delete);
             Grid.SetColumn(actions, 1);
@@ -582,6 +586,13 @@ public sealed partial class MainWindow : Window
             };
             await errorDialog.ShowAsync();
         }
+    }
+
+    private void PinHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: SavedState state }) return;
+        _monitor.SetHistoryPinned(state, !state.IsPinned);
+        RefreshHistoryList();
     }
 
     private void DeleteHistory_Click(object sender, RoutedEventArgs e)
