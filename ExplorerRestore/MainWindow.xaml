@@ -219,12 +219,18 @@
                                     <TextBlock x:Name="ExcludedTitle" Text="Исключённые папки" FontSize="15" FontWeight="SemiBold"/>
                                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                             CornerRadius="8" Padding="16">
-                                        <TextBox x:Name="ExcludedPathsTextBox"
-                                                  Header="Один полный путь на строку"
-                                                 AcceptsReturn="True"
-                                                 TextWrapping="Wrap"
-                                                 Height="140"
-                                                 TextChanged="ExcludedPathsChanged"/>
+                                        <StackPanel Spacing="8">
+                                            <TextBox x:Name="ExcludedPathsTextBox"
+                                                      Header="Один полный путь на строку"
+                                                     AcceptsReturn="True"
+                                                     TextWrapping="Wrap"
+                                                     Height="140"
+                                                     TextChanged="ExcludedPathsChanged"/>
+                                            <Button x:Name="AddExcludedFolderButton"
+                                                    Content="Добавить папку..."
+                                                    HorizontalAlignment="Left"
+                                                    Click="AddExcludedFolder_Click"/>
+                                        </StackPanel>
                                     </Border>
                                     <Button x:Name="SaveSettingsButton" Content="Сохранить настройки"
                                             Style="{ThemeResource AccentButtonStyle}"

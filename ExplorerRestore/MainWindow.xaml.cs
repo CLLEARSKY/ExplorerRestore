@@ -150,6 +150,7 @@ public sealed partial class MainWindow : Window
         HistoryKeepNumberBox.Header = L("historyCount");
         ExcludedTitle.Text = L("excluded");
         ExcludedPathsTextBox.Header = L("onePathPerLine");
+        AddExcludedFolderButton.Content = L("addExcludedFolder");
         SaveSettingsButton.Content = L("saveSettings");
         NotificationsTitle.Text = L("notifications");
         NotificationsToggle.Header = L("trayNotifications");
@@ -203,10 +204,44 @@ public sealed partial class MainWindow : Window
 
         _settings.ExcludedPaths = ExcludedPathsTextBox.Text
             .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => path.Trim().TrimEnd('\\'))
-            .Where(path => path.Length > 0)
+            .Select(AppSettings.NormalizeExcludedPath)
+            .Where(path => path != null)
+            .Select(path => path!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private async void AddExcludedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FolderPicker();
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.ComputerFolder;
+            picker.FileTypeFilter.Add("*");
+
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder == null) return;
+
+            if (_settings.AddExcludedPath(folder.Path))
+            {
+                _isLoadingSettings = true;
+                try
+                {
+                    ExcludedPathsTextBox.Text = string.Join(Environment.NewLine, _settings.ExcludedPaths);
+                }
+                finally
+                {
+                    _isLoadingSettings = false;
+                }
+                _settings.Save();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("Folder picker error: " + ex.Message);
+        }
     }
 
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
