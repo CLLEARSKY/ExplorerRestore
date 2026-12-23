@@ -97,6 +97,7 @@ public sealed partial class MainWindow : Window
         AutoSaveToggle.IsOn = _settings.AutoSaveEnabled;
         AutoRestoreToggle.IsOn = _settings.AutoRestoreOnStartup;
         RestoreLayoutToggle.IsOn = _settings.RestoreTabOrderAndWindowPosition;
+        CreateMissingFoldersToggle.IsOn = _settings.CreateMissingFoldersOnRestore;
         StartWithWindowsToggle.IsOn = _settings.StartWithWindows;
         NotificationsToggle.IsOn = _settings.ShowNotifications;
         HotkeysToggle.IsOn = _settings.HotkeysEnabled;
@@ -142,6 +143,7 @@ public sealed partial class MainWindow : Window
         AutoSaveToggle.Header = L("autoSave");
         AutoRestoreToggle.Header = L("autoRestore");
         RestoreLayoutToggle.Header = L("restoreLayout");
+        CreateMissingFoldersToggle.Header = L("createMissingFolders");
         StartWithWindowsToggle.Header = L("startWindows");
         HotkeysToggle.Header = L("hotkeys");
         HotkeysToggle.OffContent = L("disabled");
@@ -168,6 +170,7 @@ public sealed partial class MainWindow : Window
         _settings.AutoSaveEnabled = AutoSaveToggle.IsOn;
         _settings.AutoRestoreOnStartup = AutoRestoreToggle.IsOn;
         _settings.RestoreTabOrderAndWindowPosition = RestoreLayoutToggle.IsOn;
+        _settings.CreateMissingFoldersOnRestore = CreateMissingFoldersToggle.IsOn;
         _settings.StartWithWindows = StartWithWindowsToggle.IsOn;
         _settings.ShowNotifications = NotificationsToggle.IsOn;
         _settings.HotkeysEnabled = HotkeysToggle.IsOn;
@@ -530,7 +533,9 @@ public sealed partial class MainWindow : Window
                         : path;
                     var normalizedFolderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
                     var isOpen = exists && openPaths.Contains(normalizedFolderPath);
-                    var status = !exists ? L("willCreate") : isOpen ? L("alreadyOpen") : L("willRestore");
+                    var status = !exists
+                        ? L(ExplorerMonitorService.GetMissingPathPreviewStatusKey(_settings.CreateMissingFoldersOnRestore))
+                        : isOpen ? L("alreadyOpen") : L("willRestore");
                     content.Children.Add(new TextBlock
                     {
                         Text = $"{status}: {path}",
