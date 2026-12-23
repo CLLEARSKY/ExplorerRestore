@@ -531,12 +531,26 @@ public sealed partial class MainWindow : Window
                     var normalizedFolderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
                     var isOpen = exists && openPaths.Contains(normalizedFolderPath);
                     var status = !exists ? L("willCreate") : isOpen ? L("alreadyOpen") : L("willRestore");
-                    content.Children.Add(new TextBlock
+                    var row = new Grid { Margin = new Thickness(8, 0, 0, 0) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.Children.Add(new TextBlock
                     {
                         Text = $"{status}: {path}",
                         TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(8, 0, 0, 0)
+                        VerticalAlignment = VerticalAlignment.Center
                     });
+                    var openButton = new Button
+                    {
+                        Content = L("openFolder"),
+                        IsEnabled = exists,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(8, 0, 0, 0)
+                    };
+                    openButton.Click += (_, _) => _monitor.RestoreWindow(path);
+                    Grid.SetColumn(openButton, 1);
+                    row.Children.Add(openButton);
+                    content.Children.Add(row);
                 }
             }
         }
