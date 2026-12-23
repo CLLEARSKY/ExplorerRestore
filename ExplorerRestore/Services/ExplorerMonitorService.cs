@@ -428,6 +428,27 @@ public class ExplorerMonitorService
         .Select(group => group.Select(item => item.Window).ToList())
         .ToList();
 
+    public static string FormatPathsForClipboard(SavedState? state)
+    {
+        if (state?.Windows == null || state.Windows.Count == 0)
+            return string.Empty;
+
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in GetStateWindowGroups(state))
+        {
+            foreach (var window in group.OrderBy(item => item.TabIndex))
+            {
+                var path = window.Path?.Trim();
+                if (string.IsNullOrWhiteSpace(path) || !seen.Add(path))
+                    continue;
+                paths.Add(path);
+            }
+        }
+
+        return string.Join(Environment.NewLine, paths);
+    }
+
     private static string NormalizeFolderPath(string path)
     {
         var folderPath = GetFolderPath(path);
