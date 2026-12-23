@@ -21,6 +21,8 @@ public sealed partial class MainWindow : Window
     private HotkeyManager? _hotkeyManager;
     private bool _isLoadingSettings;
 
+    public bool StartsMinimized { get; }
+
     public MainWindow()
     {
         _settings = AppSettings.Load();
@@ -57,7 +59,30 @@ public sealed partial class MainWindow : Window
         if (_settings.AutoRestoreOnStartup)
             _ = AutoRestoreAsync();
 
+        StartsMinimized = AppSettings.ShouldStartMinimized(_settings.StartMinimizedToTray);
+        if (StartsMinimized)
+            EnsureTrayIcon();
+
         Log("Window created");
+    }
+
+    public void StartHiddenInTray()
+    {
+        EnsureTrayIcon();
+        HideWindow();
+    }
+
+    private void EnsureTrayIcon()
+    {
+        try
+        {
+            // Loaded does not fire while the window stays hidden, so create the icon explicitly.
+            TrayIcon.ForceCreate(enablesEfficiencyMode: false);
+        }
+        catch (Exception ex)
+        {
+            Log("Tray icon create error: " + ex.Message);
+        }
     }
 
     private void LoadAppIcon()
@@ -98,6 +123,7 @@ public sealed partial class MainWindow : Window
         AutoRestoreToggle.IsOn = _settings.AutoRestoreOnStartup;
         RestoreLayoutToggle.IsOn = _settings.RestoreTabOrderAndWindowPosition;
         StartWithWindowsToggle.IsOn = _settings.StartWithWindows;
+        StartMinimizedToggle.IsOn = _settings.StartMinimizedToTray;
         NotificationsToggle.IsOn = _settings.ShowNotifications;
         HotkeysToggle.IsOn = _settings.HotkeysEnabled;
         AutoSaveIntervalNumberBox.Value = _settings.AutoSaveIntervalMinutes;
@@ -143,6 +169,7 @@ public sealed partial class MainWindow : Window
         AutoRestoreToggle.Header = L("autoRestore");
         RestoreLayoutToggle.Header = L("restoreLayout");
         StartWithWindowsToggle.Header = L("startWindows");
+        StartMinimizedToggle.Header = L("startMinimized");
         HotkeysToggle.Header = L("hotkeys");
         HotkeysToggle.OffContent = L("disabled");
         HotkeysToggle.OnContent = L("hotkeyNames");
@@ -169,6 +196,7 @@ public sealed partial class MainWindow : Window
         _settings.AutoRestoreOnStartup = AutoRestoreToggle.IsOn;
         _settings.RestoreTabOrderAndWindowPosition = RestoreLayoutToggle.IsOn;
         _settings.StartWithWindows = StartWithWindowsToggle.IsOn;
+        _settings.StartMinimizedToTray = StartMinimizedToggle.IsOn;
         _settings.ShowNotifications = NotificationsToggle.IsOn;
         _settings.HotkeysEnabled = HotkeysToggle.IsOn;
         _settings.Save();

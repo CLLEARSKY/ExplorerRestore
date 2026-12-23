@@ -201,6 +201,7 @@
                                             <ToggleSwitch x:Name="AutoRestoreToggle" Header="Автовосстановление при запуске" IsOn="True" Toggled="SettingChanged"/>
                                             <ToggleSwitch x:Name="RestoreLayoutToggle" Header="Восстанавливать порядок вкладок и расположение окон" IsOn="True" Toggled="SettingChanged"/>
                                             <ToggleSwitch x:Name="StartWithWindowsToggle" Header="Запуск с Windows" IsOn="False" Toggled="SettingChanged"/>
+                                            <ToggleSwitch x:Name="StartMinimizedToggle" Header="Запускать свёрнутым в трей" IsOn="False" Toggled="SettingChanged"/>
                                             <ToggleSwitch x:Name="HotkeysToggle" Header="Горячие клавиши" OffContent="Отключены" OnContent="Ctrl+Shift+S и Ctrl+Shift+R" IsOn="True" Toggled="SettingChanged"/>
                                             <NumberBox x:Name="AutoSaveIntervalNumberBox"
                                                        Header="Интервал автосохранения, минут"

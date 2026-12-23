@@ -38,8 +38,13 @@ namespace ExplorerRestore
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _window = new MainWindow();
-            _window.Activate();
+            var window = new MainWindow();
+            _window = window;
+
+            if (window.StartsMinimized)
+                window.StartHiddenInTray();
+            else
+                window.Activate();
         }
     }
 }
