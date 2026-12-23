@@ -15,6 +15,8 @@ public class AppSettings
 
     public bool StartWithWindows { get; set; } = false;
 
+    public bool StartMinimizedToTray { get; set; } = false;
+
     public bool ShowNotifications { get; set; } = true;
 
     public bool HotkeysEnabled { get; set; } = true;
@@ -26,6 +28,21 @@ public class AppSettings
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads",
         Path.GetTempPath().TrimEnd('\\')
     };
+
+    public static bool ShouldStartMinimized(bool startMinimizedToTray, IEnumerable<string>? arguments = null)
+    {
+        if (startMinimizedToTray)
+            return true;
+
+        arguments ??= Environment.GetCommandLineArgs();
+        foreach (var argument in arguments)
+        {
+            if (string.Equals(argument, "--minimized", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
 
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
