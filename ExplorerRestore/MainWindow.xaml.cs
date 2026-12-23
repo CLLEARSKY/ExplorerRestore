@@ -156,6 +156,7 @@ public sealed partial class MainWindow : Window
         NotificationsDescription.Text = L("notificationsDescription");
         HistoryTitle.Text = L("historyTitle");
         HistoryDescription.Text = L("historyDescription");
+        ClearHistoryButton.Content = L("clearHistory");
         this.Title = "Explorer Restore";
     }
 
@@ -416,6 +417,7 @@ public sealed partial class MainWindow : Window
     {
         HistoryList.Children.Clear();
         var history = _monitor.GetHistory();
+        ClearHistoryButton.IsEnabled = history.Count > 0;
         if (history.Count == 0)
         {
             HistoryList.Children.Add(new TextBlock
@@ -589,6 +591,37 @@ public sealed partial class MainWindow : Window
         if (sender is not Button { Tag: SavedState state }) return;
         _monitor.DeleteHistory(state);
         RefreshHistoryList();
+    }
+
+    private async void ClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = new ContentDialog
+        {
+            Title = L("clearHistoryConfirmTitle"),
+            Content = L("clearHistoryConfirmBody"),
+            PrimaryButtonText = L("clearHistoryConfirm"),
+            CloseButtonText = L("cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot
+        };
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
+        var (deleted, failed) = _monitor.ClearHistory();
+        RefreshHistoryList();
+        if (failed > 0)
+        {
+            var errorDialog = new ContentDialog
+            {
+                Title = L("historyClearError"),
+                Content = LocalizationService.Format("historyClearFailed", deleted, failed),
+                CloseButtonText = L("close"),
+                XamlRoot = Content.XamlRoot
+            };
+            await errorDialog.ShowAsync();
+            return;
+        }
+
+        ShowNotification(L("historyCleared"));
     }
 
     private void ShowMainWindow()
