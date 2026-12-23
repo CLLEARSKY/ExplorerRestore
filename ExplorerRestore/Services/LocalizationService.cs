@@ -95,7 +95,13 @@ internal static class LocalizationService
         ["sessionImported"] = ["Сессия импортирована", "Session imported", "Sitzung importiert", "Sesión importada", "Session importée", "Sessione importata", "Sessão importada", "Zaimportowano sesję", "Oturum içe aktarıldı", "会话已导入"],
         ["exportSessionError"] = ["Не удалось экспортировать сессию", "Could not export session", "Sitzung konnte nicht exportiert werden", "No se pudo exportar la sesión", "Impossible d’exporter la session", "Impossibile esportare la sessione", "Não foi possível exportar a sessão", "Nie udało się wyeksportować sesji", "Oturum dışa aktarılamadı", "无法导出会话"],
         ["importSessionError"] = ["Не удалось импортировать сессию", "Could not import session", "Sitzung konnte nicht importiert werden", "No se pudo importar la sesión", "Impossible d’importer la session", "Impossibile importare la sessione", "Não foi possível importar a sessão", "Nie udało się zaimportować sesji", "Oturum içe aktarılamadı", "无法导入会话"],
-        ["jsonFileType"] = ["JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON"]
+        ["jsonFileType"] = ["JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON", "JSON"],
+        ["pin"] = ["Закрепить", "Pin", "Anheften", "Fijar", "Épingler", "Fissa", "Fixar", "Przypnij", "Sabitle", "固定"],
+        ["unpin"] = ["Открепить", "Unpin", "Lösen", "Dejar de fijar", "Désépingler", "Rimuovi", "Desafixar", "Odepnij", "Sabitlemeyi kaldır", "取消固定"],
+        ["pinned"] = ["Закреплено", "Pinned", "Angeheftet", "Fijado", "Épinglé", "Fissato", "Fixado", "Przypięte", "Sabitlendi", "已固定"],
+        ["rename"] = ["Переименовать", "Rename", "Umbenennen", "Cambiar nombre", "Renommer", "Rinomina", "Mudar o nome", "Zmień nazwę", "Yeniden adlandır", "重命名"],
+        ["renameTitle"] = ["Переименовать сохранение", "Rename saved session", "Gespeicherte Sitzung umbenennen", "Cambiar el nombre de la sesión", "Renommer la session enregistrée", "Rinomina sessione salvata", "Mudar o nome da sessão guardada", "Zmień nazwę zapisanej sesji", "Kaydedilen oturumu yeniden adlandır", "重命名已保存的会话"],
+        ["renamePlaceholder"] = ["Название сохранения", "Session name", "Sitzungsname", "Nombre de la sesión", "Nom de la session", "Nome della sessione", "Nome da sessão", "Nazwa sesji", "Oturum adı", "会话名称"]
     };
 
     private static int _languageIndex;

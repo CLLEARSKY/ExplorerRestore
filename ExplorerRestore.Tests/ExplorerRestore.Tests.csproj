@@ -21,6 +21,7 @@
   <ItemGroup>
     <Compile Include="..\ExplorerRestore\Services\SavedState.cs" Link="Linked\SavedState.cs" />
     <Compile Include="..\ExplorerRestore\Services\SessionTransfer.cs" Link="Linked\SessionTransfer.cs" />
+    <Compile Include="..\ExplorerRestore\Services\HistoryStore.cs" Link="Linked\HistoryStore.cs" />
   </ItemGroup>
 
 </Project>

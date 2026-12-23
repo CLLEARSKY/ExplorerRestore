@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ExplorerRestore.Services;
 
 public class ExplorerWindowInfo
@@ -17,5 +19,10 @@ public class ExplorerWindowInfo
 public class SavedState
 {
     public DateTime SavedAt { get; set; }
+    public string? Label { get; set; }
+    public bool IsPinned { get; set; }
     public List<ExplorerWindowInfo> Windows { get; set; } = new();
+
+    [JsonIgnore]
+    public string? FilePath { get; set; }
 }

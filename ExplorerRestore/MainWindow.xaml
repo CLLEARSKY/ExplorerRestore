@@ -245,17 +245,14 @@
                                     <TextBlock x:Name="HistoryTitle" Text="История сохранений" FontSize="17" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="HistoryDescription" Text="Выберите сохранение для просмотра или восстановления."
                                                FontSize="12" Opacity="0.65" TextWrapping="Wrap"/>
-<<<<<<< HEAD
-                                    <TextBox x:Name="HistorySearchBox"
-                                             PlaceholderText="Поиск по папкам или дате"
-                                             TextChanged="HistorySearch_Changed"/>
-                                    <TextBlock x:Name="HistoryCountText" FontSize="12" Opacity="0.65"/>
-=======
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="ExportSessionButton" Content="Экспорт сессии" Click="ExportSession_Click"/>
-                                        <Button x:Name="ImportSessionButton" Content="Импорт сессии" Click="ImportSession_Click"/>
-                                    </StackPanel>
->>>>>>> origin/cursor/export-import-session-ea72
+<TextBox x:Name="HistorySearchBox"
+         PlaceholderText="Поиск по папкам или дате"
+         TextChanged="HistorySearch_Changed"/>
+<TextBlock x:Name="HistoryCountText" FontSize="12" Opacity="0.65"/>
+<StackPanel Orientation="Horizontal" Spacing="8">
+    <Button x:Name="ExportSessionButton" Content="Экспорт сессии" Click="ExportSession_Click"/>
+    <Button x:Name="ImportSessionButton" Content="Импорт сессии" Click="ImportSession_Click"/>
+</StackPanel>
                                     <StackPanel x:Name="HistoryList" Spacing="8"/>
                                 </StackPanel>
                             </StackPanel>
