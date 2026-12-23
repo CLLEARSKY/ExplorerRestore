@@ -27,6 +27,37 @@ public class AppSettings
         Path.GetTempPath().TrimEnd('\\')
     };
 
+    public static string? NormalizeExcludedPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        var value = path.Trim();
+        while (value.Length > 1 && (value[^1] == '\\' || value[^1] == '/'))
+        {
+            // Keep drive roots such as C:\ or C:/
+            if (value.Length == 3 && char.IsLetter(value[0]) && value[1] == ':')
+                break;
+            value = value[..^1];
+        }
+
+        return value.Length == 0 ? null : value;
+    }
+
+    public bool AddExcludedPath(string? path)
+    {
+        var normalized = NormalizeExcludedPath(path);
+        if (normalized is null)
+            return false;
+
+        if (ExcludedPaths.Any(existing =>
+            string.Equals(NormalizeExcludedPath(existing), normalized, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        ExcludedPaths.Add(normalized);
+        return true;
+    }
+
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ExplorerRestore", "settings.json");
