@@ -5,26 +5,6 @@ using System.Text.Json;
 
 namespace ExplorerRestore.Services;
 
-public class ExplorerWindowInfo
-{
-    public string Path { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public long Hwnd { get; set; }
-    public int WindowGroupId { get; set; }
-    public int TabIndex { get; set; }
-    public int WindowLeft { get; set; }
-    public int WindowTop { get; set; }
-    public int WindowWidth { get; set; }
-    public int WindowHeight { get; set; }
-    public bool IsMaximized { get; set; }
-}
-
-public class SavedState
-{
-    public DateTime SavedAt { get; set; }
-    public List<ExplorerWindowInfo> Windows { get; set; } = new();
-}
-
 public class ExplorerMonitorService
 {
     private readonly string _stateFilePath;
@@ -214,6 +194,40 @@ public class ExplorerMonitorService
             return LastSavedState;
         }
         catch { return null; }
+    }
+
+    public async Task ExportSavedStateAsync(string targetPath)
+    {
+        var state = LastSavedState;
+        if (state == null)
+            state = await LoadLastStateAsync();
+
+        await SessionTransfer.ExportToFileAsync(state, targetPath);
+        Debug.WriteLine($"[ExplorerMonitor] Exported session to {targetPath}");
+    }
+
+    public async Task<SavedState> ImportSessionAsync(string sourcePath)
+    {
+        var state = await SessionTransfer.ImportFromFileAsync(sourcePath);
+        var json = SessionTransfer.Serialize(state);
+        await File.WriteAllTextAsync(_stateFilePath, json);
+
+        var historyFile = GetUniqueHistoryFilePath();
+        await File.WriteAllTextAsync(historyFile, json);
+        CleanupHistory();
+
+        LastSavedState = state;
+        Debug.WriteLine($"[ExplorerMonitor] Imported session from {sourcePath}");
+        return state;
+    }
+
+    private string GetUniqueHistoryFilePath()
+    {
+        var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        var historyFile = Path.Combine(_historyFolder, $"{stamp}.json");
+        for (var index = 2; File.Exists(historyFile); index++)
+            historyFile = Path.Combine(_historyFolder, $"{stamp}_{index}.json");
+        return historyFile;
     }
 
     public async Task RestoreHistoryAsync(SavedState state)

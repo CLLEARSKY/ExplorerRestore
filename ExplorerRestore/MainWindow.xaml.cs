@@ -10,6 +10,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Windows.Storage.Pickers;
 
 namespace ExplorerRestore;
 
@@ -156,7 +157,12 @@ public sealed partial class MainWindow : Window
         NotificationsDescription.Text = L("notificationsDescription");
         HistoryTitle.Text = L("historyTitle");
         HistoryDescription.Text = L("historyDescription");
+<<<<<<< HEAD
         HistorySearchBox.PlaceholderText = L("historySearchPlaceholder");
+=======
+        ExportSessionButton.Content = L("exportSession");
+        ImportSessionButton.Content = L("importSession");
+>>>>>>> origin/cursor/export-import-session-ea72
         this.Title = "Explorer Restore";
     }
 
@@ -616,6 +622,73 @@ public sealed partial class MainWindow : Window
 
         _monitor.DeleteHistory(state);
         RefreshHistoryList();
+    }
+
+    private async void ExportSession_Click(object sender, RoutedEventArgs e)
+    {
+        var state = _monitor.LastSavedState ?? await _monitor.LoadLastStateAsync();
+        if (!SessionTransfer.HasExportableWindows(state))
+        {
+            ShowNotification(L("noSessionToExport"));
+            return;
+        }
+
+        try
+        {
+            var picker = new FileSavePicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.FileTypeChoices.Add(L("jsonFileType"), new List<string> { ".json" });
+            picker.SuggestedFileName = $"explorer-session-{DateTime.Now:yyyyMMdd_HHmmss}";
+            picker.DefaultFileExtension = ".json";
+
+            var file = await picker.PickSaveFileAsync();
+            if (file == null) return;
+
+            await _monitor.ExportSavedStateAsync(file.Path);
+            ShowNotification(L("sessionExported"));
+        }
+        catch (Exception ex)
+        {
+            Log("Session export error: " + ex.Message);
+            var errorDialog = new ContentDialog
+            {
+                Title = L("exportSessionError"),
+                Content = ex.Message,
+                CloseButtonText = L("close"),
+                XamlRoot = Content.XamlRoot
+            };
+            await errorDialog.ShowAsync();
+        }
+    }
+
+    private async void ImportSession_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.FileTypeFilter.Add(".json");
+
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+
+            await _monitor.ImportSessionAsync(file.Path);
+            UpdateStatusUI(_monitor.LastSavedState);
+            RefreshHistoryList();
+            ShowNotification(L("sessionImported"));
+        }
+        catch (Exception ex)
+        {
+            Log("Session import error: " + ex.Message);
+            var errorDialog = new ContentDialog
+            {
+                Title = L("importSessionError"),
+                Content = ex.Message,
+                CloseButtonText = L("close"),
+                XamlRoot = Content.XamlRoot
+            };
+            await errorDialog.ShowAsync();
+        }
     }
 
     private void ShowMainWindow()
