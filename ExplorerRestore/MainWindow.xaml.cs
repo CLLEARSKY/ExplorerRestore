@@ -10,6 +10,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Windows.Storage.Pickers;
 
 namespace ExplorerRestore;
 
@@ -156,6 +157,9 @@ public sealed partial class MainWindow : Window
         NotificationsDescription.Text = L("notificationsDescription");
         HistoryTitle.Text = L("historyTitle");
         HistoryDescription.Text = L("historyDescription");
+        HistorySearchBox.PlaceholderText = L("historySearchPlaceholder");
+        ExportSessionButton.Content = L("exportSession");
+        ImportSessionButton.Content = L("importSession");
         this.Title = "Explorer Restore";
     }
 
@@ -412,16 +416,31 @@ public sealed partial class MainWindow : Window
         RefreshHistoryList();
     }
 
+    private void HistorySearch_Changed(object sender, TextChangedEventArgs e) => RefreshHistoryList();
+
     private void RefreshHistoryList()
     {
         HistoryList.Children.Clear();
-        var history = _monitor.GetHistory();
-        if (history.Count == 0)
+        var allHistory = _monitor.GetHistory();
+        var searchTerm = HistorySearchBox.Text.Trim();
+        var culture = System.Globalization.CultureInfo.GetCultureInfo(LocalizationService.CurrentCode);
+        var history = string.IsNullOrEmpty(searchTerm)
+            ? allHistory
+            : allHistory.Where(state =>
+                (!string.IsNullOrWhiteSpace(state.Label) && state.Label.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)) ||
+                state.SavedAt.ToString("g", culture).Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss", culture).Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                state.Windows.Any(window => window.Path?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) == true))
+                .ToList();
+
+        HistoryCountText.Text = LocalizationService.Format("historySearchCount", history.Count, allHistory.Count);
+        if (allHistory.Count == 0 || history.Count == 0)
         {
             HistoryList.Children.Add(new TextBlock
             {
-                Text = L("noHistory"),
-                Opacity = 0.65
+                Text = allHistory.Count == 0 ? L("noHistory") : L("historyNoMatches"),
+                Opacity = 0.65,
+                TextWrapping = TextWrapping.Wrap
             });
             return;
         }
@@ -439,11 +458,30 @@ public sealed partial class MainWindow : Window
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var info = new StackPanel();
-            info.Children.Add(new TextBlock
+            var timestamp = state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss");
+            if (!string.IsNullOrWhiteSpace(state.Label))
             {
-                Text = state.SavedAt.ToString("dd.MM.yyyy HH:mm:ss"),
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-            });
+                info.Children.Add(new TextBlock
+                {
+                    Text = state.Label,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                info.Children.Add(new TextBlock
+                {
+                    Text = state.IsPinned ? timestamp + " · " + L("pinned") : timestamp,
+                    Opacity = 0.65,
+                    FontSize = 12
+                });
+            }
+            else
+            {
+                info.Children.Add(new TextBlock
+                {
+                    Text = state.IsPinned ? timestamp + " · " + L("pinned") : timestamp,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+                });
+            }
             info.Children.Add(new TextBlock
             {
                 Text = LocalizationService.Format("windowTabs", ExplorerMonitorService.GetStateWindowGroups(state).Count, state.Windows.Count),
@@ -480,11 +518,17 @@ public sealed partial class MainWindow : Window
                 Spacing = 8,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            var pin = new Button { Content = state.IsPinned ? L("unpin") : L("pin"), Tag = state };
+            pin.Click += PinHistory_Click;
             var restore = new Button { Content = L("restoreThis"), Tag = state };
             restore.Click += RestoreHistory_Click;
+            var rename = new Button { Content = L("rename"), Tag = state };
+            rename.Click += RenameHistory_Click;
             var delete = new Button { Content = L("delete"), Tag = state };
             delete.Click += DeleteHistory_Click;
+            actions.Children.Add(pin);
             actions.Children.Add(restore);
+            actions.Children.Add(rename);
             actions.Children.Add(delete);
             Grid.SetColumn(actions, 1);
             grid.Children.Add(actions);
@@ -584,11 +628,122 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void DeleteHistory_Click(object sender, RoutedEventArgs e)
+    private void PinHistory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: SavedState state }) return;
+        _monitor.SetHistoryPinned(state, !state.IsPinned);
+        RefreshHistoryList();
+    }
+
+    private async void RenameHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: SavedState state }) return;
+
+        var textBox = new TextBox
+        {
+            Text = state.Label ?? "",
+            PlaceholderText = L("renamePlaceholder"),
+            MaxLength = ExplorerMonitorService.MaxHistoryLabelLength
+        };
+        var dialog = new ContentDialog
+        {
+            Title = L("renameTitle"),
+            Content = textBox,
+            PrimaryButtonText = L("save"),
+            CloseButtonText = L("cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Content.XamlRoot
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        _monitor.RenameHistory(state, textBox.Text);
+        RefreshHistoryList();
+    }
+
+    private async void DeleteHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: SavedState state }) return;
+
+        var confirmation = new ContentDialog
+        {
+            Title = L("deleteHistoryTitle"),
+            Content = L("deleteHistoryBody"),
+            PrimaryButtonText = L("delete"),
+            CloseButtonText = L("cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot
+        };
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
         _monitor.DeleteHistory(state);
         RefreshHistoryList();
+    }
+
+    private async void ExportSession_Click(object sender, RoutedEventArgs e)
+    {
+        var state = _monitor.LastSavedState ?? await _monitor.LoadLastStateAsync();
+        if (!SessionTransfer.HasExportableWindows(state))
+        {
+            ShowNotification(L("noSessionToExport"));
+            return;
+        }
+
+        try
+        {
+            var picker = new FileSavePicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.FileTypeChoices.Add(L("jsonFileType"), new List<string> { ".json" });
+            picker.SuggestedFileName = $"explorer-session-{DateTime.Now:yyyyMMdd_HHmmss}";
+            picker.DefaultFileExtension = ".json";
+
+            var file = await picker.PickSaveFileAsync();
+            if (file == null) return;
+
+            await _monitor.ExportSavedStateAsync(file.Path);
+            ShowNotification(L("sessionExported"));
+        }
+        catch (Exception ex)
+        {
+            Log("Session export error: " + ex.Message);
+            var errorDialog = new ContentDialog
+            {
+                Title = L("exportSessionError"),
+                Content = ex.Message,
+                CloseButtonText = L("close"),
+                XamlRoot = Content.XamlRoot
+            };
+            await errorDialog.ShowAsync();
+        }
+    }
+
+    private async void ImportSession_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.FileTypeFilter.Add(".json");
+
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+
+            await _monitor.ImportSessionAsync(file.Path);
+            UpdateStatusUI(_monitor.LastSavedState);
+            RefreshHistoryList();
+            ShowNotification(L("sessionImported"));
+        }
+        catch (Exception ex)
+        {
+            Log("Session import error: " + ex.Message);
+            var errorDialog = new ContentDialog
+            {
+                Title = L("importSessionError"),
+                Content = ex.Message,
+                CloseButtonText = L("close"),
+                XamlRoot = Content.XamlRoot
+            };
+            await errorDialog.ShowAsync();
+        }
     }
 
     private void ShowMainWindow()

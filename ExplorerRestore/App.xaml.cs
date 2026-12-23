@@ -21,6 +21,9 @@ namespace ExplorerRestore
     /// </summary>
     public partial class App : Application
     {
+        private const string SingleInstanceMutexName = "Local\\ExplorerRestore-c4bb86a5-9bdf-472b-af7a-312d9bac9c66";
+        private readonly Mutex _singleInstanceMutex;
+        private readonly bool _isSecondInstance;
         private Window? _window;
 
         /// <summary>
@@ -29,6 +32,8 @@ namespace ExplorerRestore
         /// </summary>
         public App()
         {
+            _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
+            _isSecondInstance = !createdNew;
             InitializeComponent();
         }
 
@@ -38,6 +43,12 @@ namespace ExplorerRestore
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
+            if (_isSecondInstance)
+            {
+                Exit();
+                return;
+            }
+
             _window = new MainWindow();
             _window.Activate();
         }

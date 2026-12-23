@@ -5,31 +5,13 @@ using System.Text.Json;
 
 namespace ExplorerRestore.Services;
 
-public class ExplorerWindowInfo
-{
-    public string Path { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public long Hwnd { get; set; }
-    public int WindowGroupId { get; set; }
-    public int TabIndex { get; set; }
-    public int WindowLeft { get; set; }
-    public int WindowTop { get; set; }
-    public int WindowWidth { get; set; }
-    public int WindowHeight { get; set; }
-    public bool IsMaximized { get; set; }
-}
-
-public class SavedState
-{
-    public DateTime SavedAt { get; set; }
-    public List<ExplorerWindowInfo> Windows { get; set; } = new();
-}
-
 public class ExplorerMonitorService
 {
     private readonly string _stateFilePath;
     private readonly string _historyFolder;
     private readonly AppSettings _settings;
+
+    internal const int MaxHistoryLabelLength = 100;
 
     public ExplorerMonitorService(AppSettings settings)
     {
@@ -40,6 +22,14 @@ public class ExplorerMonitorService
         _stateFilePath = Path.Combine(folder, "state.json");
         _historyFolder = Path.Combine(folder, "history");
         Directory.CreateDirectory(_historyFolder);
+    }
+
+    internal ExplorerMonitorService(AppSettings settings, string historyFolder)
+    {
+        _settings = settings;
+        _historyFolder = historyFolder;
+        Directory.CreateDirectory(_historyFolder);
+        _stateFilePath = Path.Combine(historyFolder, "state.json");
     }
 
     public SavedState? LastSavedState { get; private set; }
@@ -131,38 +121,26 @@ public class ExplorerMonitorService
         Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
     }
 
-    private void CleanupHistory()
+    private void CleanupHistory() => HistoryStore.Cleanup(_historyFolder, _settings.HistoryKeepCount);
+
+    public List<SavedState> GetHistory() => HistoryStore.Load(_historyFolder);
+
+    public void SetHistoryPinned(SavedState state, bool isPinned) =>
+        HistoryStore.SetPinned(_historyFolder, state, isPinned);
+
+    public bool RenameHistory(SavedState state, string? label)
     {
-        try
-        {
-            var files = Directory.GetFiles(_historyFolder, "*.json")
-                .OrderByDescending(f => f)
-                .Skip(_settings.HistoryKeepCount)
-                .ToList();
-            foreach (var f in files) File.Delete(f);
-        }
-        catch { }
+        var normalized = NormalizeHistoryLabel(label);
+        return HistoryStore.Rename(_historyFolder, state, normalized);
     }
 
-    public List<SavedState> GetHistory()
+    internal static string? NormalizeHistoryLabel(string? label)
     {
-        var list = new List<SavedState>();
-        try
-        {
-            var files = Directory.GetFiles(_historyFolder, "*.json").OrderByDescending(f => f);
-            foreach (var f in files)
-            {
-                try
-                {
-                    var json = File.ReadAllText(f);
-                    var state = JsonSerializer.Deserialize<SavedState>(json);
-                    if (state != null) list.Add(state);
-                }
-                catch { }
-            }
-        }
-        catch { }
-        return list;
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var trimmed = label.Trim();
+        if (trimmed.Length > MaxHistoryLabelLength)
+            trimmed = trimmed[..MaxHistoryLabelLength].TrimEnd();
+        return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
     }
 
     public void DeleteHistory(SavedState state)
@@ -214,6 +192,40 @@ public class ExplorerMonitorService
             return LastSavedState;
         }
         catch { return null; }
+    }
+
+    public async Task ExportSavedStateAsync(string targetPath)
+    {
+        var state = LastSavedState;
+        if (state == null)
+            state = await LoadLastStateAsync();
+
+        await SessionTransfer.ExportToFileAsync(state, targetPath);
+        Debug.WriteLine($"[ExplorerMonitor] Exported session to {targetPath}");
+    }
+
+    public async Task<SavedState> ImportSessionAsync(string sourcePath)
+    {
+        var state = await SessionTransfer.ImportFromFileAsync(sourcePath);
+        var json = SessionTransfer.Serialize(state);
+        await File.WriteAllTextAsync(_stateFilePath, json);
+
+        var historyFile = GetUniqueHistoryFilePath();
+        await File.WriteAllTextAsync(historyFile, json);
+        CleanupHistory();
+
+        LastSavedState = state;
+        Debug.WriteLine($"[ExplorerMonitor] Imported session from {sourcePath}");
+        return state;
+    }
+
+    private string GetUniqueHistoryFilePath()
+    {
+        var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        var historyFile = Path.Combine(_historyFolder, $"{stamp}.json");
+        for (var index = 2; File.Exists(historyFile); index++)
+            historyFile = Path.Combine(_historyFolder, $"{stamp}_{index}.json");
+        return historyFile;
     }
 
     public async Task RestoreHistoryAsync(SavedState state)
