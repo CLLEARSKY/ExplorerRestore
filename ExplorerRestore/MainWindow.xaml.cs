@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
         ExcludedTitle.Text = L("excluded");
         ExcludedPathsTextBox.Header = L("onePathPerLine");
         SaveSettingsButton.Content = L("saveSettings");
+        ResetSettingsButton.Content = L("resetSettings");
         NotificationsTitle.Text = L("notifications");
         NotificationsToggle.Header = L("trayNotifications");
         NotificationsDescription.Text = L("notificationsDescription");
@@ -214,6 +215,41 @@ public sealed partial class MainWindow : Window
         ExcludedPathsChanged(ExcludedPathsTextBox, null!);
         _settings.Save();
         ShowNotification(L("settingsSaved"));
+    }
+
+    private async void ResetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = new ContentDialog
+        {
+            Title = L("resetSettingsConfirmTitle"),
+            Content = L("resetSettingsConfirmBody"),
+            PrimaryButtonText = L("resetSettings"),
+            CloseButtonText = L("cancel"),
+            XamlRoot = Content.XamlRoot
+        };
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+
+        _settings.ResetToDefaults();
+        _settings.Save();
+        LocalizationService.SetLanguage(_settings.Language);
+
+        _isLoadingSettings = true;
+        LoadSettingsToUI();
+        _isLoadingSettings = false;
+
+        _autoSaveTimer.Interval = TimeSpan.FromMinutes(_settings.AutoSaveIntervalMinutes);
+        if (_settings.AutoSaveEnabled)
+            _autoSaveTimer.Start();
+        else
+            _autoSaveTimer.Stop();
+
+        UpdateStartWithWindows();
+        SetupHotkeys();
+        ApplyLocalization();
+        UpdateStatusUI(_monitor.LastSavedState);
+        SetupTrayMenu();
+        RefreshHistoryList();
+        ShowNotification(L("settingsReset"));
     }
     private void SetupHotkeys()
     {

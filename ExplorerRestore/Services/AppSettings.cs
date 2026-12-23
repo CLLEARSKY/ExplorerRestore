@@ -27,6 +27,21 @@ public class AppSettings
         Path.GetTempPath().TrimEnd('\\')
     };
 
+    public void ResetToDefaults()
+    {
+        var defaults = new AppSettings();
+        AutoSaveEnabled = defaults.AutoSaveEnabled;
+        AutoSaveIntervalMinutes = defaults.AutoSaveIntervalMinutes;
+        AutoRestoreOnStartup = defaults.AutoRestoreOnStartup;
+        RestoreTabOrderAndWindowPosition = defaults.RestoreTabOrderAndWindowPosition;
+        Language = defaults.Language;
+        StartWithWindows = defaults.StartWithWindows;
+        ShowNotifications = defaults.ShowNotifications;
+        HotkeysEnabled = defaults.HotkeysEnabled;
+        HistoryKeepCount = defaults.HistoryKeepCount;
+        ExcludedPaths = defaults.ExcludedPaths;
+    }
+
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ExplorerRestore", "settings.json");
