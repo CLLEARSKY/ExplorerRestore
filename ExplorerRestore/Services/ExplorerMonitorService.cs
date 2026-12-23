@@ -5,26 +5,6 @@ using System.Text.Json;
 
 namespace ExplorerRestore.Services;
 
-public class ExplorerWindowInfo
-{
-    public string Path { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public long Hwnd { get; set; }
-    public int WindowGroupId { get; set; }
-    public int TabIndex { get; set; }
-    public int WindowLeft { get; set; }
-    public int WindowTop { get; set; }
-    public int WindowWidth { get; set; }
-    public int WindowHeight { get; set; }
-    public bool IsMaximized { get; set; }
-}
-
-public class SavedState
-{
-    public DateTime SavedAt { get; set; }
-    public List<ExplorerWindowInfo> Windows { get; set; } = new();
-}
-
 public class ExplorerMonitorService
 {
     private readonly string _stateFilePath;
@@ -131,39 +111,12 @@ public class ExplorerMonitorService
         Debug.WriteLine($"[ExplorerMonitor] Saved {windows.Count} items");
     }
 
-    private void CleanupHistory()
-    {
-        try
-        {
-            var files = Directory.GetFiles(_historyFolder, "*.json")
-                .OrderByDescending(f => f)
-                .Skip(_settings.HistoryKeepCount)
-                .ToList();
-            foreach (var f in files) File.Delete(f);
-        }
-        catch { }
-    }
+    private void CleanupHistory() => HistoryStore.Cleanup(_historyFolder, _settings.HistoryKeepCount);
 
-    public List<SavedState> GetHistory()
-    {
-        var list = new List<SavedState>();
-        try
-        {
-            var files = Directory.GetFiles(_historyFolder, "*.json").OrderByDescending(f => f);
-            foreach (var f in files)
-            {
-                try
-                {
-                    var json = File.ReadAllText(f);
-                    var state = JsonSerializer.Deserialize<SavedState>(json);
-                    if (state != null) list.Add(state);
-                }
-                catch { }
-            }
-        }
-        catch { }
-        return list;
-    }
+    public List<SavedState> GetHistory() => HistoryStore.Load(_historyFolder);
+
+    public void SetHistoryPinned(SavedState target, bool isPinned) =>
+        HistoryStore.SetPinned(_historyFolder, target, isPinned);
 
     public void DeleteHistory(SavedState state)
     {
