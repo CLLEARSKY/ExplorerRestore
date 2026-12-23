@@ -541,6 +541,7 @@ public sealed partial class MainWindow : Window
             }
         }
 
+        var clipboardText = ExplorerMonitorService.FormatPathsForClipboard(state);
         var dialog = new ContentDialog
         {
             Title = L("previewTitle"),
@@ -548,7 +549,23 @@ public sealed partial class MainWindow : Window
             CloseButtonText = L("close"),
             XamlRoot = Content.XamlRoot
         };
-        await dialog.ShowAsync();
+        if (!string.IsNullOrEmpty(clipboardText))
+            dialog.SecondaryButtonText = L("copyPaths");
+        if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
+        {
+            try
+            {
+                var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                package.SetText(clipboardText);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+                ShowNotification(L("pathsCopied"));
+            }
+            catch (Exception ex)
+            {
+                Log("Clipboard copy error: " + ex.Message);
+            }
+        }
     }
 
     private async void RestoreHistory_Click(object sender, RoutedEventArgs e)
