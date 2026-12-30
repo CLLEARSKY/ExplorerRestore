@@ -27,6 +27,9 @@ public sealed partial class MainWindow : Window
 
         var menu = new MenuFlyout();
 
+        var showItem = new MenuFlyoutItem { Text = "Show window" };
+        showItem.Click += (s, e) => this.AppWindow.Show();
+
         var saveItem = new MenuFlyoutItem { Text = "Save now" };
         saveItem.Click += (s, e) => SaveCurrent();
 
@@ -36,6 +39,8 @@ public sealed partial class MainWindow : Window
         var exitItem = new MenuFlyoutItem { Text = "Exit" };
         exitItem.Click += (s, e) => Application.Current.Exit();
 
+        menu.Items.Add(showItem);
+        menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(saveItem);
         menu.Items.Add(restoreItem);
         menu.Items.Add(new MenuFlyoutSeparator());
