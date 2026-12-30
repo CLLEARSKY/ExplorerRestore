@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "ExplorerRestore (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "ExplorerRestore (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
