@@ -18,7 +18,7 @@ public sealed partial class MainWindow : Window
         this.Activate();
 
         SetupTray();
-        UpdateStatus(); // just load, don't save on start
+        UpdateStatus(); // don't save on startup
     }
 
     void SetupTray()
@@ -61,12 +61,8 @@ public sealed partial class MainWindow : Window
         WindowsCountText.Text = folders.Count.ToString();
         TabsCountText.Text = folders.Count.ToString();
 
-        // show real last write time if file exists
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ExplorerRestore", "state.json");
-        if (File.Exists(path))
-            LastSaveText.Text = File.GetLastWriteTime(path).ToString("HH:mm");
-        else
-            LastSaveText.Text = "—";
+        var time = saver.GetLastSaveTime();
+        LastSaveText.Text = time?.ToString("HH:mm") ?? "—";
 
         if (folders.Count == 0)
             SessionInfoText.Text = "Нет сохранённых окон.";
