@@ -1,26 +1,66 @@
+using ExplorerRestore.Services;
 using H.NotifyIcon;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace ExplorerRestore;
 
 public sealed partial class MainWindow : Window
 {
-    private TaskbarIcon? tray;
+    TaskbarIcon? tray;
+    ExplorerMonitor monitor = new();
+    StateSaver saver = new();
 
     public MainWindow()
     {
         this.InitializeComponent();
-
-        // start hidden, we use tray
         this.AppWindow.Hide();
 
         SetupTray();
+        SaveCurrent();
     }
 
     void SetupTray()
     {
         tray = new TaskbarIcon();
         tray.ToolTipText = "ExplorerRestore";
+
+        var menu = new MenuFlyout();
+
+        var saveItem = new MenuFlyoutItem { Text = "Save now" };
+        saveItem.Click += (s, e) => SaveCurrent();
+
+        var restoreItem = new MenuFlyoutItem { Text = "Restore" };
+        restoreItem.Click += (s, e) => Restore();
+
+        var exitItem = new MenuFlyoutItem { Text = "Exit" };
+        exitItem.Click += (s, e) => Application.Current.Exit();
+
+        menu.Items.Add(saveItem);
+        menu.Items.Add(restoreItem);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(exitItem);
+
+        tray.ContextFlyout = menu;
         tray.ForceCreate();
+    }
+
+    void SaveCurrent()
+    {
+        var folders = monitor.GetOpenFolders();
+        saver.Save(folders);
+    }
+
+    void Restore()
+    {
+        var folders = saver.Load();
+        foreach (var f in folders)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start("explorer.exe", $"\"{f}\"");
+            }
+            catch { }
+        }
     }
 }
