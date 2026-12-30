@@ -13,7 +13,10 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         this.InitializeComponent();
-        this.AppWindow.Hide();
+
+        // show window on start so UI is visible
+        this.AppWindow.Resize(new Windows.Graphics.SizeInt32(760, 680));
+        this.Activate();
 
         SetupTray();
         SaveCurrent();
