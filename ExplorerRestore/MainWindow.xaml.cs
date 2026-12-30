@@ -14,13 +14,11 @@ public sealed partial class MainWindow : Window
     {
         this.InitializeComponent();
 
-        // show window on start so UI is visible
         this.AppWindow.Resize(new Windows.Graphics.SizeInt32(760, 680));
         this.Activate();
 
         SetupTray();
-        SaveCurrent();
-        UpdateStatus();
+        UpdateStatus(); // just load, don't save on start
     }
 
     void SetupTray()
@@ -62,7 +60,13 @@ public sealed partial class MainWindow : Window
         var folders = saver.Load();
         WindowsCountText.Text = folders.Count.ToString();
         TabsCountText.Text = folders.Count.ToString();
-        LastSaveText.Text = DateTime.Now.ToString("HH:mm");
+
+        // show real last write time if file exists
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ExplorerRestore", "state.json");
+        if (File.Exists(path))
+            LastSaveText.Text = File.GetLastWriteTime(path).ToString("HH:mm");
+        else
+            LastSaveText.Text = "—";
 
         if (folders.Count == 0)
             SessionInfoText.Text = "Нет сохранённых окон.";
