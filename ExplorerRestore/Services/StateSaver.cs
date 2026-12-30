@@ -5,6 +5,7 @@ namespace ExplorerRestore.Services;
 public class StateSaver
 {
     string file;
+    DateTime? lastSave;
 
     public StateSaver()
     {
@@ -15,7 +16,9 @@ public class StateSaver
 
     public void Save(List<string> folders)
     {
-        var json = JsonSerializer.Serialize(folders);
+        lastSave = DateTime.Now;
+        var data = new { SavedAt = lastSave, Folders = folders };
+        var json = JsonSerializer.Serialize(data);
         File.WriteAllText(file, json);
     }
 
@@ -26,6 +29,16 @@ public class StateSaver
         try
         {
             var json = File.ReadAllText(file);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("SavedAt", out var savedAt))
+                lastSave = savedAt.GetDateTime();
+
+            if (root.TryGetProperty("Folders", out var folders))
+                return JsonSerializer.Deserialize<List<string>>(folders.GetRawText()) ?? new();
+
+            // old format fallback
             return JsonSerializer.Deserialize<List<string>>(json) ?? new();
         }
         catch
@@ -33,4 +46,6 @@ public class StateSaver
             return new();
         }
     }
+
+    public DateTime? GetLastSaveTime() => lastSave;
 }
