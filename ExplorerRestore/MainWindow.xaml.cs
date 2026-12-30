@@ -18,6 +18,10 @@ public sealed partial class MainWindow : Window
 
         SetupTray();
         SaveCurrent();
+        LoadList();
+
+        RefreshButton.Click += (s, e) => { SaveCurrent(); LoadList(); };
+        RestoreButton.Click += (s, e) => Restore();
     }
 
     void SetupTray()
@@ -28,10 +32,10 @@ public sealed partial class MainWindow : Window
         var menu = new MenuFlyout();
 
         var showItem = new MenuFlyoutItem { Text = "Show window" };
-        showItem.Click += (s, e) => this.AppWindow.Show();
+        showItem.Click += (s, e) => { this.AppWindow.Show(); LoadList(); };
 
         var saveItem = new MenuFlyoutItem { Text = "Save now" };
-        saveItem.Click += (s, e) => SaveCurrent();
+        saveItem.Click += (s, e) => { SaveCurrent(); LoadList(); };
 
         var restoreItem = new MenuFlyoutItem { Text = "Restore" };
         restoreItem.Click += (s, e) => Restore();
@@ -54,6 +58,12 @@ public sealed partial class MainWindow : Window
     {
         var folders = monitor.GetOpenFolders();
         saver.Save(folders);
+    }
+
+    void LoadList()
+    {
+        var folders = saver.Load();
+        FoldersList.ItemsSource = folders;
     }
 
     void Restore()
