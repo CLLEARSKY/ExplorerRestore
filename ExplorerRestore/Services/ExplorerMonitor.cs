@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace ExplorerRestore.Services;
 
@@ -8,17 +8,32 @@ public class ExplorerMonitor
     {
         var folders = new List<string>();
 
-        // simple for now, just get explorer processes
-        var processes = Process.GetProcessesByName("explorer");
-        foreach (var p in processes)
+        try
         {
-            try
+            var type = Type.GetTypeFromProgID("Shell.Application");
+            if (type == null) return folders;
+
+            dynamic shell = Activator.CreateInstance(type);
+            dynamic windows = shell.Windows();
+
+            int count = windows.Count;
+            for (int i = 0; i < count; i++)
             {
-                // later we'll get real paths
-                folders.Add(p.MainWindowTitle);
+                try
+                {
+                    dynamic win = windows.Item(i);
+                    string url = win.LocationURL;
+                    if (!string.IsNullOrEmpty(url) && url.StartsWith("file:///"))
+                    {
+                        string path = Uri.UnescapeDataString(url.Substring(8).Replace('/', '\\'));
+                        if (!string.IsNullOrWhiteSpace(path))
+                            folders.Add(path);
+                    }
+                }
+                catch { }
             }
-            catch { }
         }
+        catch { }
 
         return folders;
     }
